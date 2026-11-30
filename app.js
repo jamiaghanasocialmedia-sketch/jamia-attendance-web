@@ -1390,9 +1390,9 @@ function manageComps() {
 
 
 // ---------- Appearance ----------
-function themePref() { try { return localStorage.getItem("theme") || "light"; } catch (e) { return "light"; } }
+function themePref() { try { return localStorage.getItem("theme_v2") || "light"; } catch (e) { return "light"; } }
 function setTheme(t) {
-  try { localStorage.setItem("theme", t); } catch (e) { /* ignore */ }
+  try { localStorage.setItem("theme_v2", t); } catch (e) { /* ignore */ }
   if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t);
 }
 
