@@ -143,9 +143,12 @@ export function dutyExcused(date, studentId, activityId) {
 }
 export function effective(s, studentId, inspection) {
   let m = s.marks[studentId] ?? null;
-  // Kitchen Salat: for a student on the kitchen taker's sheet, the kitchen mark replaces the mosque mark.
-  const k = !inspection && S.kitchen[`${s.date}_${s.activityId}`];
-  if (k && k.roster.includes(studentId)) m = k.marks[studentId] ?? ST.A;
+  // Kitchen Salat: present in either list counts. Only a mosque Absent is replaced, by the kitchen Present / Late.
+  if (!inspection && shownCode(m, s.base === ST.A) === ST.A) {
+    const k = S.kitchen[`${s.date}_${s.activityId}`];
+    const km = k && k.roster.includes(studentId) ? k.marks[studentId] : null;
+    if (km === ST.P || km === ST.L) m = km;
+  }
   if (isExcused(m) || inspection) return m;
   // Security duty only turns an Absent mark into Duty; Present and Late stay as they are.
   if (shownCode(m, s.base === ST.A) === ST.A && dutyExcused(s.date, studentId, s.activityId)) return ST.D;
