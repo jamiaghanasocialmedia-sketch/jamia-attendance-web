@@ -100,7 +100,7 @@ export const DEFAULT_ACADEMIC_YEAR = { sm: 9, sd: 1, em: 6, ed: 30 };
 export const S = {
   academicYear: DEFAULT_ACADEMIC_YEAR, signature: null,
   me: null, classes: [], students: [], activities: [], users: [],
-  dutyRules: DEFAULT_DUTY_RULES, dutyDays: {}, sportsEx: [], clinic: [], leaves: [], leaveRules: DEFAULT_LEAVE_RULES,
+  dutyRules: DEFAULT_DUTY_RULES, dutyDays: {}, kitchen: {}, sportsEx: [], clinic: [], leaves: [], leaveRules: DEFAULT_LEAVE_RULES,
   competitions: [], compResults: [], particulars: {}, examHist: {},
 };
 export const DEFAULT_COMPETITIONS = ["Holy Qur’an Recitation Competition", "Kasauti (Guess and Pass) Competition", "Khutbat-e-Imam Competition", "Nazm Recitation Competition", "English Message Delivery Competition", "Urdu Extempore Speech Competition", "Qaseedah Recitation Competition", "English Extempore Speech Competition", "Urdu Message Delivery Competition", "Adhan Calling Competition", "Khutbah Ilhamiyyah Competition", "Arabic Extempore Speech Competition", "General Knowledge Quiz", "Prayer Memorisation Competition", "Religious Knowledge Quiz", "Khazain Dictionary Competition", "Arabic Prepared Speech Competition", "Urdu Prepared Speech Competition", "English Prepared Speech Competition", "Muqabila Ayat-e-Qur’ani (Qur’anic Verses Competition)", "Arabic Message Delivery Competition", "Bait Bazi Competition", "English Essay Writing Competition", "Urdu Essay Writing Competition", "Arabic Essay Writing Competition"];
@@ -142,7 +142,10 @@ export function dutyExcused(date, studentId, activityId) {
   return false;
 }
 export function effective(s, studentId, inspection) {
-  const m = s.marks[studentId] ?? null;
+  let m = s.marks[studentId] ?? null;
+  // Kitchen Salat: for a student on the kitchen taker's sheet, the kitchen mark replaces the mosque mark.
+  const k = !inspection && S.kitchen[`${s.date}_${s.activityId}`];
+  if (k && k.roster.includes(studentId)) m = k.marks[studentId] ?? ST.A;
   if (isExcused(m) || inspection) return m;
   // Security duty only turns an Absent mark into Duty; Present and Late stay as they are.
   if (shownCode(m, s.base === ST.A) === ST.A && dutyExcused(s.date, studentId, s.activityId)) return ST.D;
