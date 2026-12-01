@@ -31,7 +31,7 @@ const friendly = (e) => {
 
 // ---------- Firestore -> model ----------
 const arr = (v) => (Array.isArray(v) ? v : []);
-const mUser = (d) => { const x = d.data(); return { uid: d.id, name: x.name || "", username: x.username || "", role: x.role || "taker", activities: arr(x.activities), classes: arr(x.classes), active: x.active !== false, canEnterDuty: !!x.canEnterDuty, canClinic: !!x.canClinic, canLeave: !!x.canLeave, canCompetitions: !!x.canCompetitions, canParticulars: !!x.canParticulars, canRegistry: !!x.canRegistry }; };
+const mUser = (d) => { const x = d.data(); return { uid: d.id, name: x.name || "", username: x.username || "", role: x.role || "taker", activities: arr(x.activities), classes: arr(x.classes), active: x.active !== false, canEnterDuty: !!x.canEnterDuty, canClinic: !!x.canClinic, canLeave: !!x.canLeave, canCompetitions: !!x.canCompetitions, canParticulars: !!x.canParticulars, canRegistry: !!x.canRegistry, canKitchen: !!x.canKitchen }; };
 const mClass = (d) => ({ id: d.id, name: d.data().name || d.id, order: d.data().order || 0 });
 const mStudent = (d) => { const x = d.data(); return { id: d.id, name: x.name || "", country: x.country || "", aims: x.aims || "", classId: x.classId || "", active: x.active !== false }; };
 const mActivity = (d) => { const x = d.data(); return { id: d.id, name: x.name || d.id, group: x.group || "", type: x.type || "attendance", order: x.order || 0, active: x.active !== false, multi: !!x.multi }; };
@@ -572,23 +572,23 @@ function peopleTab(v) {
   const people = S.users.filter((u) => u.role !== "housemaster").sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   return h("div", { class: "pad" }, h("button", { onclick: () => personDialog(null) }, "Add attendance taker"),
     people.map((p) => h("div", { class: "card tap", onclick: () => personDialog(p) },
-      h("div", { class: "b" }, p.name + (p.canEnterDuty ? "   (enters duty list)" : "") + (p.canClinic ? "   (Jamia Clinic)" : "") + (p.canLeave ? "   (Leave)" : "") + (p.canCompetitions ? "   (Competitions)" : "") + (p.canParticulars ? "   (Particulars)" : "") + (p.canRegistry ? "   (Registry, view only)" : "") + (p.active ? "" : "   [inactive]")),
+      h("div", { class: "b" }, p.name + (p.canEnterDuty ? "   (enters duty list)" : "") + (p.canClinic ? "   (Jamia Clinic)" : "") + (p.canLeave ? "   (Leave)" : "") + (p.canCompetitions ? "   (Competitions)" : "") + (p.canParticulars ? "   (Particulars)" : "") + (p.canRegistry ? "   (Registry, view only)" : "") + (p.canKitchen ? "   (Kitchen Salat)" : "") + (p.active ? "" : "   [inactive]")),
       h("div", { class: "muted" }, "Username: " + displayUsername(p.username)),
       h("div", { class: "muted" }, "Records: " + (p.activities.map((i) => A[i]).filter(Boolean).join(", ") || "nothing")),
       h("div", { class: "muted" }, "Classes: " + (p.classes.includes("*") ? "All classes" : p.classes.map((i) => K[i]).filter(Boolean).join(", ") || "none")))));
 }
-async function createTaker(name, username, password, activities, classes, canEnterDuty, canClinic, canLeave, canCompetitions, canParticulars, canRegistry) {
+async function createTaker(name, username, password, activities, classes, canEnterDuty, canClinic, canLeave, canCompetitions, canParticulars, canRegistry, canKitchen) {
   let app2; try { app2 = (await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js")).getApp("secondary"); } catch { app2 = initializeApp(firebaseConfig, "secondary"); }
   const a2 = getAuth(app2), email = emailFor(username);
   const uid = (await createUserWithEmailAndPassword(a2, email, password)).user.uid;
   await signOut(a2);
-  await setDoc(doc(db, "users", uid), { name: name.trim(), username: email, role: "taker", active: true, activities, classes, canEnterDuty, canClinic, canLeave, canCompetitions, canParticulars: !!canParticulars, canRegistry: !!canRegistry });
+  await setDoc(doc(db, "users", uid), { name: name.trim(), username: email, role: "taker", active: true, activities, classes, canEnterDuty, canClinic, canLeave, canCompetitions, canParticulars: !!canParticulars, canRegistry: !!canRegistry, canKitchen: !!canKitchen });
 }
 function personDialog(init) {
   modal((close) => {
     const f = { name: init ? init.name : "", username: init ? displayUsername(init.username) : "", password: "", acts: new Set(init ? init.activities : []),
       all: init ? init.classes.includes("*") : false, cls: new Set(init ? init.classes.filter((c) => c !== "*") : []), duty: init ? init.canEnterDuty : false,
-      clinic: init ? init.canClinic : false, leave: init ? init.canLeave : false, comp: init ? init.canCompetitions : false, part: init ? init.canParticulars : false, reg: init ? init.canRegistry : false, active: init ? init.active : true };
+      clinic: init ? init.canClinic : false, leave: init ? init.canLeave : false, comp: init ? init.canCompetitions : false, part: init ? init.canParticulars : false, reg: init ? init.canRegistry : false, kit: init ? init.canKitchen : false, active: init ? init.active : true };
     const body = h("div", { class: "pad", style: { padding: 0 } });
     const err = h("div", { class: "err" });
     const ids = (...g) => new Set(S.activities.filter((a) => a.active && g.includes(a.group)).map((a) => a.id));
@@ -607,9 +607,11 @@ function personDialog(init) {
            ["Leave", () => { f.acts = new Set(); f.all = false; f.cls = new Set(); f.duty = false; f.clinic = false; f.leave = true; f.comp = false; }],
            ["Competitions", () => { f.acts = new Set(); f.all = false; f.cls = new Set(); f.duty = false; f.clinic = false; f.leave = false; f.comp = true; f.part = false; }],
            ["Particulars", () => { f.acts = new Set(); f.all = false; f.cls = new Set(); f.duty = false; f.clinic = false; f.leave = false; f.comp = false; f.part = true; f.reg = false; }],
+           ["Kitchen Salat", () => { f.acts = new Set(); f.all = false; f.cls = new Set(); f.duty = false; f.clinic = false; f.leave = false; f.comp = false; f.part = false; f.reg = false; f.kit = true; }],
            ["Registry (view only)", () => { f.acts = new Set(); f.all = false; f.cls = new Set(); f.duty = false; f.clinic = false; f.leave = false; f.comp = false; f.part = false; f.reg = true; }]]
             .map(([l, fn]) => h("button", { class: "o", onclick: () => { fn(); draw(); } }, l))),
         check("Can enter the security duty list", f.duty, (on) => (f.duty = on)), check("Jamia Clinic (records Sick Leave)", f.clinic, (on) => (f.clinic = on)), check("Leave (records Jamia off-campus leave)", f.leave, (on) => (f.leave = on)), check("Competitions (enters Majlis-e-Ilmi results)", f.comp, (on) => (f.comp = on)), check("Particulars (enters and views student personal records, including health details)", f.part, (on) => (f.part = on)),
+        check("Kitchen Salat (records Zuhr / Maghrib for students on kitchen duty; used in the Android app)", f.kit, (on) => (f.kit = on)),
         check("Registry: views particulars, attendance reports and exam results, downloads PDFs and updates the exams database. Cannot change anything else.", f.reg, (on) => (f.reg = on)),
         h("div", { class: "b" }, "Can record"),
         [...new Set(S.activities.filter((a) => a.active).map((a) => a.group))].map((g) => [h("div", { class: "muted" }, g), S.activities.filter((a) => a.active && a.group === g).map((a) => check(a.name, f.acts.has(a.id), (on) => (on ? f.acts.add(a.id) : f.acts.delete(a.id))))]),
@@ -620,13 +622,13 @@ function personDialog(init) {
     draw();
     const save = h("button", { onclick: async () => {
       const canRec = f.acts.size && (f.all || f.cls.size);
-      if (!f.name.trim() || !(canRec || f.duty || f.clinic || f.leave || f.comp || f.part || f.reg)) { err.textContent = "Add a name and at least one thing this person can do."; return; }
+      if (!f.name.trim() || !(canRec || f.duty || f.clinic || f.leave || f.comp || f.part || f.reg || f.kit)) { err.textContent = "Add a name and at least one thing this person can do."; return; }
       if (!init && (f.username.trim().length < 3 || f.password.length < 6)) { err.textContent = "Username 3+ characters and password 6+ characters."; return; }
       save.disabled = true; err.textContent = "";
       const classes = f.all ? ["*"] : [...f.cls];
       try {
-        if (!init) await createTaker(f.name, f.username, f.password, [...f.acts], classes, f.duty, f.clinic, f.leave, f.comp, f.part, f.reg);
-        else await updateDoc(doc(db, "users", init.uid), { name: f.name.trim(), activities: [...f.acts], classes, canEnterDuty: f.duty, canClinic: f.clinic, canLeave: f.leave, canCompetitions: f.comp, canParticulars: f.part, canRegistry: f.reg, active: f.active });
+        if (!init) await createTaker(f.name, f.username, f.password, [...f.acts], classes, f.duty, f.clinic, f.leave, f.comp, f.part, f.reg, f.kit);
+        else await updateDoc(doc(db, "users", init.uid), { name: f.name.trim(), activities: [...f.acts], classes, canEnterDuty: f.duty, canClinic: f.clinic, canLeave: f.leave, canCompetitions: f.comp, canParticulars: f.part, canRegistry: f.reg, canKitchen: f.kit, active: f.active });
         close();
       } catch (e) { err.textContent = friendly(e); save.disabled = false; }
     } }, "Save");
