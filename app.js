@@ -1216,7 +1216,7 @@ function leaveScreen(back) {
     const shown = all.slice(0, 100);
     return h("div", {}, appBar("Jamia off-campus leave", S.me.name, { back }), h("div", { class: "pad" }, tabChips,
       input("lq", { placeholder: "Search a student by name", value: v.lq, oninput: (e) => { v.lq = e.target.value; render(); } }),
-      chips([["all", "All reasons"], [C.LEAVE_LAST_SATURDAY, "Last Saturday"], [C.LEAVE_PERSONAL, "Personal"], [C.LEAVE_SICK, "Sick"], [C.LEAVE_DUTY, "Duty"], [C.LEAVE_SUMMER, "Summer Holidays"]], v.lr, (r) => { v.lr = r; render(); }),
+      chips([["all", "All reasons"], [C.LEAVE_LAST_SATURDAY, "Last Saturday"], [C.LEAVE_TARBIYYAT, "Tarbiyyat Classes"], [C.LEAVE_PERSONAL, "Personal"], [C.LEAVE_SICK, "Sick"], [C.LEAVE_DUTY, "Duty"], [C.LEAVE_SUMMER, "Summer Holidays"]], v.lr, (r) => { v.lr = r; render(); }),
       h("div", { class: "b" }, `${all.length} leave record${all.length === 1 ? "" : "s"}` + (all.length > shown.length ? ` (showing the latest ${shown.length}; search to narrow)` : "")),
       all.length ? null : h("div", { class: "muted" }, "No leave found."),
       shown.map((l) => { const st = B[l.studentId]; return h("div", { class: "card" }, h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "b" }, st ? st.name : "?"),
@@ -1224,7 +1224,7 @@ function leaveScreen(back) {
         l.by ? h("div", { class: "muted" }, "Entered by " + l.by) : null), removeBtn(l))); })));
   }
   return h("div", {}, appBar("Jamia off-campus leave", S.me.name, { back }), h("div", { class: "pad" }, tabChips,
-    h("div", { class: "b" }, "Reason"), chips([[C.LEAVE_LAST_SATURDAY, "Last Saturday Leave"], [C.LEAVE_PERSONAL, "Personal leave"], [C.LEAVE_SICK, "Sick leave"], [C.LEAVE_DUTY, "Duty leave"], [C.LEAVE_SUMMER, "Summer Holidays"]], v.reason, setReason),
+    h("div", { class: "b" }, "Reason"), chips([[C.LEAVE_LAST_SATURDAY, "Last Saturday Leave"], [C.LEAVE_TARBIYYAT, "Tarbiyyat Classes Leave"], [C.LEAVE_PERSONAL, "Personal leave"], [C.LEAVE_SICK, "Sick leave"], [C.LEAVE_DUTY, "Duty leave"], [C.LEAVE_SUMMER, "Summer Holidays"]], v.reason, setReason),
     h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; if (v.to < d) v.to = d; render(); }), h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; render(); }),
     v.to < v.from ? h("div", { class: "err" }, "The last day must not be before the first day.") : null,
     h("div", { class: "b" }, `Students (${v.picked.size} picked)`), pickStudents(v, "picked"),

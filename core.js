@@ -1,7 +1,9 @@
 // Data model + logic, ported 1:1 from the Android app (Models.kt, Reports.kt, StudentRecord.kt, Leave.kt).
 export const ST = { P: "P", L: "L", A: "A", N: "N", D: "D", S: "S", V: "V" };
 export const SPORTS_ID = "sports";
-export const LEAVE_LAST_SATURDAY = "last_saturday", LEAVE_SICK = "sick", LEAVE_PERSONAL = "personal", LEAVE_SUMMER = "summer", LEAVE_DUTY = "duty";
+export const LEAVE_LAST_SATURDAY = "last_saturday", LEAVE_SICK = "sick", LEAVE_PERSONAL = "personal", LEAVE_SUMMER = "summer", LEAVE_DUTY = "duty", LEAVE_TARBIYYAT = "tarbiyyat";
+// Tarbiyyat Classes Leave excuses only these, on every day of the leave.
+export const TARBIYYAT_ACTIVITIES = ["jamia_classes", "morning_assembly", "zuhr", "asr", "sports", "saturday_program"];
 export const PRAYER_PAIR = { zuhr: "asr", asr: "zuhr", maghrib: "isha", isha: "maghrib" };
 export const PART_SALAT = "salat", PART_OTHER = "other", PART_SPORTS = "sports", PART_CLEAN = "clean";
 export const PARTS = [PART_SALAT, PART_OTHER, PART_SPORTS, PART_CLEAN];
@@ -47,7 +49,7 @@ const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const pretty = (s) => { try { const d = parseD(s); return `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`; } catch { return s; } };
 export const dm = (s) => { try { const d = parseD(s); return `${d.getDate()} ${MON[d.getMonth()]}`; } catch { return s; } };
 export const fmtPct = (d) => (d == null ? "-" : d.toFixed(1) + "%");
-export const leaveReasonLabel = (r) => (r === LEAVE_LAST_SATURDAY ? "Last Saturday Leave" : r === LEAVE_SICK ? "Sick leave" : r === LEAVE_SUMMER ? "Summer Holidays" : r === LEAVE_DUTY ? "Duty leave" : "Personal leave");
+export const leaveReasonLabel = (r) => (r === LEAVE_LAST_SATURDAY ? "Last Saturday Leave" : r === LEAVE_TARBIYYAT ? "Tarbiyyat Classes Leave" : r === LEAVE_SICK ? "Sick leave" : r === LEAVE_SUMMER ? "Summer Holidays" : r === LEAVE_DUTY ? "Duty leave" : "Personal leave");
 // Days away. Last Saturday Leave does not count the Saturday itself (Thursday to Saturday = 2 days).
 export const leaveDays = (l) => Math.max(0, daysBetween(l.from, l.to) + 1 - (l.reason === LEAVE_LAST_SATURDAY ? 1 : 0));
 export const leaveDaysIn = (l, from, to) => {
@@ -115,6 +117,7 @@ export function leaveCovers(date, studentId, activityId) {
     if (l.studentId !== studentId || date < l.from || date > l.to) continue;
     // Sick leave never excuses attendance; it is only recorded for the reports.
     if (l.reason === LEAVE_SICK) continue;
+    if (l.reason === LEAVE_TARBIYYAT) { if (TARBIYYAT_ACTIVITIES.includes(activityId)) return true; continue; }
     if (l.reason !== LEAVE_LAST_SATURDAY) return true;
     let set;
     if (l.from !== l.to && date === l.from) set = S.leaveRules.thu;
