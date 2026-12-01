@@ -48,9 +48,12 @@ export const pretty = (s) => { try { const d = parseD(s); return `${DOW[d.getDay
 export const dm = (s) => { try { const d = parseD(s); return `${d.getDate()} ${MON[d.getMonth()]}`; } catch { return s; } };
 export const fmtPct = (d) => (d == null ? "-" : d.toFixed(1) + "%");
 export const leaveReasonLabel = (r) => (r === LEAVE_LAST_SATURDAY ? "Last Saturday Leave" : r === LEAVE_SICK ? "Sick leave" : r === LEAVE_SUMMER ? "Summer Holidays" : r === LEAVE_DUTY ? "Duty leave" : "Personal leave");
-export const leaveDays = (l) => daysBetween(l.from, l.to) + 1;
+// Days away. Last Saturday Leave does not count the Saturday itself (Thursday to Saturday = 2 days).
+export const leaveDays = (l) => Math.max(0, daysBetween(l.from, l.to) + 1 - (l.reason === LEAVE_LAST_SATURDAY ? 1 : 0));
 export const leaveDaysIn = (l, from, to) => {
-  const a = l.from > from ? l.from : from, z = l.to < to ? l.to : to;
+  const a = l.from > from ? l.from : from;
+  let z = l.to < to ? l.to : to;
+  if (l.reason === LEAVE_LAST_SATURDAY && z === l.to) z = addDays(z, -1);
   return z < a ? 0 : daysBetween(a, z) + 1;
 };
 export function lastSaturdayFor(today) {
