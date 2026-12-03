@@ -30,12 +30,13 @@ export const DEFAULT_ACTIVITIES = [
   ["jamia_classes", "Jamia Classes", "Class", "attendance", 14, true], ["study_time", "Study Time", "Class", "attendance", 15, true],
   ["waqar_e_amal", "Waqar-e-Amal Attendance", "Inspection", "attendance", 16],
   ["daily_tilawat", "Daily Tilawat", "Class", "attendance", 17], // group "Class" = present / absent only (no late)
+  ["tahajjud", "Weekly Congregational Tahajjud", "Programs", "attendance", 18], // Fridays only, taken by Fajr takers
 ].map(([id, name, group, type, order, multi]) => ({ id, name, group, type, order, active: true, multi: !!multi }));
 
 export const isInspection = (a) => a.type === "inspection";
 export const isExcused = (m) => m === ST.D || m === ST.S || m === ST.V;
 export const isSports = (a) => a && a.id === SPORTS_ID;
-export const isAbsentBase = (a) => a.group === "Prayers";
+export const isAbsentBase = (a) => a.group === "Prayers" || a.id === "tahajjud";
 export const isNoLate = (a) => a.group === "Class";
 export const shownCode = (m, absentBase) => (m == null && absentBase ? ST.A : m ?? null);
 export const sessionId = (classId, date, activityId, n = 0) => `${classId}_${date}_${activityId}` + (n > 0 ? `_${n}` : "");
