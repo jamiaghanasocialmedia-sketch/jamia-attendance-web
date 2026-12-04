@@ -443,9 +443,12 @@ function todayTab(v) {
   // Four groups: Salat, Jamia Activities, Sports, and Cleanliness together with Waqar-e-Amal.
   const groupOf = (a) => (C.isInspection(a) || a.id === "waqar_e_amal" ? "clean" : a.group === "Prayers" ? "salat" : a.id === C.SPORTS_ID || a.group === "Sports" ? "sports" : "other");
   // Weekly Congregational Tahajjud is only shown on Fridays (or on a day that already has a sheet for it).
-  const isFri = new Date(v.date + "T00:00:00").getDay() === 5;
+  // Weekly activities only show on their own day (Fri Tahajjud, Wed Majlis-e-Ilmi, Sun Ruhani Khazain, Sat Saturday Program),
+  // or on any other day that already has a sheet for them.
+  const dow = new Date(v.date + "T00:00:00").getDay();
+  const WEEKLY = { tahajjud: 5, majlis_ilmi: 3, ruhani_khazain: 0, saturday_program: 6 };
   const acts = S.activities.filter((a) => a.active && groupOf(a) === v.group
-    && (a.id !== "tahajjud" || isFri || live.sessions.some((x) => x.activityId === "tahajjud")));
+    && (!(a.id in WEEKLY) || WEEKLY[a.id] === dow || live.sessions.some((x) => x.activityId === a.id)));
   const sName = (id) => (S.students.find((s) => s.id === id) || { name: "(removed student)" }).name, cName = (id) => clsName(id);
   const showSick = () => {
     const list = S.clinic.filter((x) => x.date === v.date).sort((a, b) => sName(a.studentId).localeCompare(sName(b.studentId)));
@@ -487,7 +490,7 @@ function todayTab(v) {
       const tag = (txt, bg, key, title) => h("button", { class: "sumtag", style: { background: bg }, onclick: () => showWho(key, title) }, txt);
       const tags = !tot.taken ? [] : (tot.late || tot.absent || tot.needs) ? [tot.late ? tag(`${tot.late} late`, "#FFEFC2", "late", "Late") : null, tot.absent ? tag(`${tot.absent} absent`, "#F8D4D4", "absent", "Absent") : null, tot.needs ? tag(`${tot.needs} need work`, "#FFE0B8", "needs", "Needs improvement") : null] : [h("span", { class: "sumtag", style: { background: "#D6F5DE" } }, "All OK")];
       return h("div", { class: "card" }, h("div", { class: "row wrap" }, h("div", { class: "b grow" }, c.name), h("div", { class: "sumrow" }, tags)),
-        h("div", { class: "grid" + (oneRow ? " onerow" : ""), style: { gridTemplateColumns: oneRow ? `repeat(${acts.length},minmax(0,1fr))` : "repeat(auto-fill,minmax(84px,1fr))", marginTop: "8px" } }, cells));
+        h("div", { class: "grid" + (oneRow ? " onerow" : ""), style: { gridTemplateColumns: oneRow ? `repeat(${acts.length},minmax(0,1fr))` : "repeat(auto-fill,minmax(100px,1fr))", marginTop: "8px" } }, cells));
     }));
 }
 
