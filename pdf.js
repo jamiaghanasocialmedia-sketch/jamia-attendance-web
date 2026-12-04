@@ -191,19 +191,26 @@ function drawLaterPages(doc, r) {
     }
   }
   np();
-  txt(doc, `${r.student.name.slice(0, 40)} - day-by-day log`, 30, y + 4, { size: 13, bold: true, color: GREEN }); y += 16;
-  const cols = [[36, "Date"], [100, "Activity"], [235, "Status"], [325, "Taken at (taker's phone)"], [470, "Taken by"]];
-  headRow(cols);
-  const tint = { [ST.A]: [248, 212, 212], [ST.L]: [255, 239, 194], [ST.D]: [217, 228, 245], [ST.S]: [230, 220, 243], [ST.V]: [251, 227, 204], [ST.N]: [255, 224, 184] };
-  for (const e of r.entries) {
-    if (y + 14 > 805) { np(); headRow(cols); }
-    const c = e.activity.type === "inspection" && e.code === ST.A ? null : tint[e.code];
-    if (c) rect(doc, 30, y, 535, 13, c);
-    txt(doc, e.date, 36, y + 9, { size: 8.5 }); txt(doc, e.name.slice(0, 30), 100, y + 9, { size: 8.5 });
-    txt(doc, e.label, 235, y + 9, { size: 8.5 }); txt(doc, e.deviceLocal || "-", 325, y + 9, { size: 8.5 }); txt(doc, (e.takerName || "").slice(0, 18), 470, y + 9, { size: 8.5 });
-    y += 14;
+  txt(doc, `${r.student.name.slice(0, 40)} - days absent or late`, 30, y + 4, { size: 13, bold: true, color: GREEN }); y += 16;
+  // Only the times he was absent or late, in two columns (down the left column, then the right one).
+  const tint = { [ST.A]: [248, 212, 212], [ST.L]: [255, 239, 194] };
+  const list = r.entries.filter((e) => e.activity.type !== "inspection" && (e.code === ST.A || e.code === ST.L));
+  const COLX = [30, 303], COLW = 262, BOTTOM = 805, RH = 14;
+  let top = y;
+  const head = (x) => { rect(doc, x, top, COLW, 15, LIGHT); txt(doc, "Date", x + 6, top + 11, { size: 8.5, bold: true }); txt(doc, "Activity", x + 66, top + 11, { size: 8.5, bold: true }); txt(doc, "Status", x + 220, top + 11, { size: 8.5, bold: true }); };
+  let col = 0, yy = top + 17;
+  head(COLX[0]);
+  for (const e of list) {
+    if (yy + RH > BOTTOM) {
+      if (col === 0) { col = 1; yy = top + 17; head(COLX[1]); }
+      else { np(); top = 40; col = 0; yy = top + 17; head(COLX[0]); }
+    }
+    const x = COLX[col];
+    rect(doc, x, yy, COLW, 13, tint[e.code]);
+    txt(doc, e.date, x + 6, yy + 9, { size: 8.5 }); txt(doc, e.name.slice(0, 28), x + 66, yy + 9, { size: 8.5 }); txt(doc, e.label, x + 220, yy + 9, { size: 8.5 });
+    yy += RH;
   }
-  if (!r.entries.length) txt(doc, "No sheets recorded for this student in this period.", 36, y + 10, { size: 8.5 });
+  if (!list.length) txt(doc, "He was not absent or late in this period.", 36, top + 28, { size: 8.5 });
 }
 
 
