@@ -456,30 +456,32 @@ function todayTab(v) {
       [["salat", "Salat"], ["other", "Jamia Activities"], ["sports", "Sports"], ["clean", "Cleanliness & Waqar-e-Amal"]].map(([id, label]) =>
         h("button", { class: "chip" + (id === v.group ? " on" : ""), onclick: () => { v.group = id; render(); } }, label)),
       h("button", { class: "chip act", onclick: showSick }, "Sick today"), h("button", { class: "chip act", onclick: showLeave }, "On leave today")),
-    acts.map((a) => h("div", { class: "card" }, h("div", { class: "b" }, a.name),
-      (() => { const tot = { late: 0, absent: 0, needs: 0, taken: 0 }, who = { late: [], absent: [], needs: [] };
-      const cells = S.classes.map((c, i) => {
-          const ss = live.sessions.filter((x) => x.classId === c.id && x.activityId === a.id).sort((x, y) => num(x) - num(y));
-          const eff = ss.flatMap((x) => x.roster.map((id) => [C.effective(x, id, C.isInspection(a)), x.base === ST.A]));
-          const late = eff.filter((e) => e[0] === ST.L).length, absent = eff.filter((e) => C.shownCode(e[0], e[1]) === ST.A).length, needs = eff.filter((e) => e[0] === ST.N).length;
-          if (ss.length) { tot.taken++; tot.late += late; tot.absent += absent; tot.needs += needs; }
-          ss.forEach((x) => x.roster.forEach((id) => { const m = C.effective(x, id, C.isInspection(a)), k = C.shownCode(m, x.base === ST.A);
-            const key = k === ST.L ? "late" : k === ST.A ? "absent" : k === ST.N ? "needs" : null; if (key) who[key].push({ name: sName(id), cls: c.name }); }));
-          const label = !ss.length ? "" : late + absent + needs === 0 ? (ss.length > 1 ? `${ss.length}x OK` : "OK") : (ss.length > 1 ? `${ss.length}x ` : "") + [late ? late + "L" : "", absent ? absent + "A" : "", needs ? needs + "N" : ""].filter(Boolean).join(" ");
-          return h("div", { class: "cell" + (ss.length ? " ok" : ""), title: c.name, onclick: () => {
-            if (!ss.length) return;
-            if (ss.length === 1) return go("sheet", { id: ss[0].id, back: v });
-            modal((close) => [h("h3", {}, "Which sheet?"), ss.map((x) => h("button", { class: "o", onclick: () => { close(); go("sheet", { id: x.id, back: v }); } }, `Session ${num(x)}` + (x.title ? " - " + x.title : ""))), h("button", { class: "t", onclick: close }, "Close")]);
-          } }, h("span", {}, String(i + 1)), label ? h("small", {}, label) : null);
+    // One card per class (Mumahida, Oola ...). The boxes inside are the activities (Fajr, Zuhr ...); the class summary is at the top.
+    S.classes.map((c) => {
+      const tot = { late: 0, absent: 0, needs: 0, taken: 0 }, who = { late: [], absent: [], needs: [] };
+      const cells = acts.map((a) => {
+        const ss = live.sessions.filter((x) => x.classId === c.id && x.activityId === a.id).sort((x, y) => num(x) - num(y));
+        const eff = ss.flatMap((x) => x.roster.map((id) => [C.effective(x, id, C.isInspection(a)), x.base === ST.A]));
+        const late = eff.filter((e) => e[0] === ST.L).length, absent = eff.filter((e) => C.shownCode(e[0], e[1]) === ST.A).length, needs = eff.filter((e) => e[0] === ST.N).length;
+        if (ss.length) { tot.taken++; tot.late += late; tot.absent += absent; tot.needs += needs; }
+        ss.forEach((x) => x.roster.forEach((id) => { const m = C.effective(x, id, C.isInspection(a)), k = C.shownCode(m, x.base === ST.A);
+          const key = k === ST.L ? "late" : k === ST.A ? "absent" : k === ST.N ? "needs" : null; if (key) who[key].push({ name: sName(id), act: a.name }); }));
+        const label = !ss.length ? "" : late + absent + needs === 0 ? (ss.length > 1 ? `${ss.length}x OK` : "OK") : (ss.length > 1 ? `${ss.length}x ` : "") + [late ? late + "L" : "", absent ? absent + "A" : "", needs ? needs + "N" : ""].filter(Boolean).join(" ");
+        return h("div", { class: "cell tall" + (ss.length ? " ok" : ""), title: a.name, onclick: () => {
+          if (!ss.length) return;
+          if (ss.length === 1) return go("sheet", { id: ss[0].id, back: v });
+          modal((close) => [h("h3", {}, "Which sheet?"), ss.map((x) => h("button", { class: "o", onclick: () => { close(); go("sheet", { id: x.id, back: v }); } }, `Session ${num(x)}` + (x.title ? " - " + x.title : ""))), h("button", { class: "t", onclick: close }, "Close")]);
+        } }, h("span", { class: "cn" }, a.id === "tahajjud" ? "Tahajjud" : a.name), label ? h("small", {}, label) : null);
       });
-      const showWho = (key, title) => modal((close) => [h("h3", {}, `${a.name} - ${title} (${who[key].length})`), h("div", { class: "muted" }, C.pretty(v.date)),
-        S.classes.map((c) => ({ c, list: who[key].filter((w) => w.cls === c.name).sort((p, q) => p.name.localeCompare(q.name)) })).filter((g) => g.list.length).map((g) =>
-          h("div", { class: "card" }, h("div", { class: "b" }, `${g.c.name} (${g.list.length})`), g.list.map((w) => h("div", {}, w.name)))),
+      const showWho = (key, title) => modal((close) => [h("h3", {}, `${c.name} - ${title} (${who[key].length})`), h("div", { class: "muted" }, C.pretty(v.date)),
+        acts.map((a) => ({ a, list: who[key].filter((w) => w.act === a.name).sort((p, q) => p.name.localeCompare(q.name)) })).filter((g) => g.list.length).map((g) =>
+          h("div", { class: "card" }, h("div", { class: "b" }, `${g.a.name} (${g.list.length})`), g.list.map((w) => h("div", {}, w.name)))),
         h("button", { class: "o", onclick: close }, "Close")]);
       const tag = (txt, bg, key, title) => h("button", { class: "sumtag", style: { background: bg }, onclick: () => showWho(key, title) }, txt);
       const tags = !tot.taken ? [] : (tot.late || tot.absent || tot.needs) ? [tot.late ? tag(`${tot.late} late`, "#FFEFC2", "late", "Late") : null, tot.absent ? tag(`${tot.absent} absent`, "#F8D4D4", "absent", "Absent") : null, tot.needs ? tag(`${tot.needs} need work`, "#FFE0B8", "needs", "Needs improvement") : null] : [h("span", { class: "sumtag", style: { background: "#D6F5DE" } }, "All OK")];
-      const totalCell = h("div", { class: "sumcol" }, tags);
-      return h("div", { class: "grid", style: { gridTemplateColumns: `repeat(${S.classes.length || 1},1fr) auto`, marginTop: "8px" } }, cells, totalCell); })())));
+      return h("div", { class: "card" }, h("div", { class: "row wrap" }, h("div", { class: "b grow" }, c.name), h("div", { class: "sumrow" }, tags)),
+        h("div", { class: "grid", style: { gridTemplateColumns: "repeat(auto-fill,minmax(84px,1fr))", marginTop: "8px" } }, cells));
+    }));
 }
 
 /** Maghrib+Isha (and Zuhr+Asr) can be taken as one list. A correction to one is mirrored to the other. */
