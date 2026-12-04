@@ -458,6 +458,7 @@ function todayTab(v) {
       h("button", { class: "chip act", onclick: showSick }, "Sick today"), h("button", { class: "chip act", onclick: showLeave }, "On leave today")),
     // One card per class (Mumahida, Oola ...). The boxes inside are the activities (Fajr, Zuhr ...); the class summary is at the top.
     S.classes.map((c) => {
+      const oneRow = acts.length <= 6; // the prayers all fit in one row; longer lists wrap
       const tot = { late: 0, absent: 0, needs: 0, taken: 0 }, who = { late: [], absent: [], needs: [] };
       const cells = acts.map((a) => {
         const ss = live.sessions.filter((x) => x.classId === c.id && x.activityId === a.id).sort((x, y) => num(x) - num(y));
@@ -480,7 +481,7 @@ function todayTab(v) {
       const tag = (txt, bg, key, title) => h("button", { class: "sumtag", style: { background: bg }, onclick: () => showWho(key, title) }, txt);
       const tags = !tot.taken ? [] : (tot.late || tot.absent || tot.needs) ? [tot.late ? tag(`${tot.late} late`, "#FFEFC2", "late", "Late") : null, tot.absent ? tag(`${tot.absent} absent`, "#F8D4D4", "absent", "Absent") : null, tot.needs ? tag(`${tot.needs} need work`, "#FFE0B8", "needs", "Needs improvement") : null] : [h("span", { class: "sumtag", style: { background: "#D6F5DE" } }, "All OK")];
       return h("div", { class: "card" }, h("div", { class: "row wrap" }, h("div", { class: "b grow" }, c.name), h("div", { class: "sumrow" }, tags)),
-        h("div", { class: "grid", style: { gridTemplateColumns: "repeat(auto-fill,minmax(84px,1fr))", marginTop: "8px" } }, cells));
+        h("div", { class: "grid" + (oneRow ? " onerow" : ""), style: { gridTemplateColumns: oneRow ? `repeat(${acts.length},minmax(0,1fr))` : "repeat(auto-fill,minmax(84px,1fr))", marginTop: "8px" } }, cells));
     }));
 }
 
