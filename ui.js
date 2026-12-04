@@ -53,10 +53,13 @@ export function chips(items, selected, onPick) {
 export function check(label, on, onChange, disabled = false) {
   return h("label", { class: "chk" }, h("input", { type: "checkbox", checked: on, disabled, onchange: (e) => onChange(e.target.checked) }), h("span", {}, label));
 }
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function weekday(s) { const [y, m, d] = String(s).split("-").map(Number); const x = new Date(y, m - 1, d); return isNaN(x) ? "" : WEEKDAYS[x.getDay()]; }
 export function dateRow(value, onChange) {
   return h("div", { class: "row date" },
     h("button", { class: "o", onclick: () => onChange(shift(value, -1)) }, "<"),
     h("input", { type: "date", value, onchange: (e) => e.target.value && onChange(e.target.value) }),
+    h("div", { class: "dow" }, weekday(value)),
     h("button", { class: "o", onclick: () => onChange(shift(value, 1)) }, ">"));
 }
 function shift(s, n) { const [y, m, d] = s.split("-").map(Number); const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; }

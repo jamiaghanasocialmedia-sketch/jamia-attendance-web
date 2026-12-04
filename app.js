@@ -457,12 +457,14 @@ function todayTab(v) {
         h("button", { class: "chip" + (id === v.group ? " on" : ""), onclick: () => { v.group = id; render(); } }, label)),
       h("button", { class: "chip act", onclick: showSick }, "Sick today"), h("button", { class: "chip act", onclick: showLeave }, "On leave today")),
     acts.map((a) => h("div", { class: "card" }, h("div", { class: "b" }, a.name),
-      (() => { const tot = { late: 0, absent: 0, needs: 0, taken: 0 };
+      (() => { const tot = { late: 0, absent: 0, needs: 0, taken: 0 }, who = { late: [], absent: [], needs: [] };
       const cells = S.classes.map((c, i) => {
           const ss = live.sessions.filter((x) => x.classId === c.id && x.activityId === a.id).sort((x, y) => num(x) - num(y));
           const eff = ss.flatMap((x) => x.roster.map((id) => [C.effective(x, id, C.isInspection(a)), x.base === ST.A]));
           const late = eff.filter((e) => e[0] === ST.L).length, absent = eff.filter((e) => C.shownCode(e[0], e[1]) === ST.A).length, needs = eff.filter((e) => e[0] === ST.N).length;
           if (ss.length) { tot.taken++; tot.late += late; tot.absent += absent; tot.needs += needs; }
+          ss.forEach((x) => x.roster.forEach((id) => { const m = C.effective(x, id, C.isInspection(a)), k = C.shownCode(m, x.base === ST.A);
+            const key = k === ST.L ? "late" : k === ST.A ? "absent" : k === ST.N ? "needs" : null; if (key) who[key].push({ name: sName(id), cls: c.name }); }));
           const label = !ss.length ? "" : late + absent + needs === 0 ? (ss.length > 1 ? `${ss.length}x OK` : "OK") : (ss.length > 1 ? `${ss.length}x ` : "") + [late ? late + "L" : "", absent ? absent + "A" : "", needs ? needs + "N" : ""].filter(Boolean).join(" ");
           return h("div", { class: "cell" + (ss.length ? " ok" : ""), title: c.name, onclick: () => {
             if (!ss.length) return;
@@ -470,8 +472,12 @@ function todayTab(v) {
             modal((close) => [h("h3", {}, "Which sheet?"), ss.map((x) => h("button", { class: "o", onclick: () => { close(); go("sheet", { id: x.id, back: v }); } }, `Session ${num(x)}` + (x.title ? " - " + x.title : ""))), h("button", { class: "t", onclick: close }, "Close")]);
           } }, h("span", {}, String(i + 1)), label ? h("small", {}, label) : null);
       });
-      const tag = (txt, bg) => h("span", { class: "sumtag", style: { background: bg } }, txt);
-      const tags = !tot.taken ? [] : (tot.late || tot.absent || tot.needs) ? [tot.late ? tag(`${tot.late} late`, "#FFEFC2") : null, tot.absent ? tag(`${tot.absent} absent`, "#F8D4D4") : null, tot.needs ? tag(`${tot.needs} need work`, "#FFE0B8") : null] : [tag("All OK", "#D6F5DE")];
+      const showWho = (key, title) => modal((close) => [h("h3", {}, `${a.name} - ${title} (${who[key].length})`), h("div", { class: "muted" }, C.pretty(v.date)),
+        S.classes.map((c) => ({ c, list: who[key].filter((w) => w.cls === c.name).sort((p, q) => p.name.localeCompare(q.name)) })).filter((g) => g.list.length).map((g) =>
+          h("div", { class: "card" }, h("div", { class: "b" }, `${g.c.name} (${g.list.length})`), g.list.map((w) => h("div", {}, w.name)))),
+        h("button", { class: "o", onclick: close }, "Close")]);
+      const tag = (txt, bg, key, title) => h("button", { class: "sumtag", style: { background: bg }, onclick: () => showWho(key, title) }, txt);
+      const tags = !tot.taken ? [] : (tot.late || tot.absent || tot.needs) ? [tot.late ? tag(`${tot.late} late`, "#FFEFC2", "late", "Late") : null, tot.absent ? tag(`${tot.absent} absent`, "#F8D4D4", "absent", "Absent") : null, tot.needs ? tag(`${tot.needs} need work`, "#FFE0B8", "needs", "Needs improvement") : null] : [h("span", { class: "sumtag", style: { background: "#D6F5DE" } }, "All OK")];
       const totalCell = h("div", { class: "sumcol" }, tags);
       return h("div", { class: "grid", style: { gridTemplateColumns: `repeat(${S.classes.length || 1},1fr) auto`, marginTop: "8px" } }, cells, totalCell); })())));
 }
@@ -960,10 +966,13 @@ function reportsTab(v) {
     rq ? (found.length ? found.map((s) => h("div", { class: "card tap", onclick: () => go("record", { st: s, back: v }) }, h("div", { class: "row" },
       h("div", { class: "grow" }, h("div", { class: "b" }, s.name), h("div", { class: "muted" }, clsName(s.classId) + (s.active ? "" : "   [archived]"))),
       h("button", { class: "o" }, "Open report")))) : h("div", { class: "muted" }, "No student with that name.")) : null,
-    h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; render(); }), h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; render(); }),
-    h("div", { class: "b" }, "Class"), chips([[null, "All classes"], ...S.classes.map((c) => [c.id, c.name])], v.cid, (id) => { v.cid = id; v.rows = null; render(); }),
-    h("div", { class: "b" }, "Activity"), chips([["all", "Everything"], ...groups.map((g) => ["g:" + g, g])], v.filter, (k) => { v.filter = k; render(); }),
-    chips(S.activities.map((a) => ["a:" + a.id, a.name]), v.filter, (k) => { v.filter = k; render(); }),
+    h("div", { class: "row drow" }, h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; render(); })),
+    h("div", { class: "row drow" }, h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; render(); })),
+    h("button", { class: "o", onclick: () => { v.openClass = !v.openClass; render(); } }, `Class: ${v.cid ? clsName(v.cid) : "All classes"}   ${v.openClass ? "\u25B4" : "\u25BE"}`),
+    v.openClass ? chips([[null, "All classes"], ...S.classes.map((c) => [c.id, c.name])], v.cid, (id) => { v.cid = id; v.rows = null; v.openClass = false; render(); }) : null,
+    h("button", { class: "o", onclick: () => { v.openAct = !v.openAct; render(); } }, `Activity: ${labelFor(v.filter)}   ${v.openAct ? "\u25B4" : "\u25BE"}`),
+    v.openAct ? [chips([["all", "Everything"], ...groups.map((g) => ["g:" + g, g])], v.filter, (k) => { v.filter = k; v.openAct = false; render(); }),
+      chips(S.activities.map((a) => ["a:" + a.id, a.name]), v.filter, (k) => { v.filter = k; v.openAct = false; render(); })] : null,
     h("button", { disabled: v.loading, onclick: () => run(async () => { const ss = await fetchSessions(v.from, v.to); v.sheetCount = ss.filter((s) => !v.cid || s.classId === v.cid).length; v.rows = C.buildReport(ss, v.cid, idsFor(v.filter)); }) }, v.loading ? "Working..." : "Make report"),
     v.cid ? h("button", { class: "o", disabled: v.loading, onclick: () => run(async () => {
       const ss = await fetchSessions(v.from, v.to), recs = [];
