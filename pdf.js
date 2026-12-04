@@ -161,7 +161,7 @@ function drawLaterPages(doc, r) {
     headRow(sc);
     for (const e of r.sick) {
       if (y + 14 > 805) { np(); headRow(sc); }
-      txt(doc, e.date, 36, y + 9); txt(doc, e.ailments.join(", ").slice(0, 55), 110, y + 9); txt(doc, e.place === "hospital" ? "Hospital" : "Hostel rest", 450, y + 9);
+      txt(doc, pretty(e.date), 36, y + 9); txt(doc, e.ailments.join(", ").slice(0, 55), 110, y + 9); txt(doc, e.place === "hospital" ? "Hospital" : "Hostel rest", 450, y + 9);
       y += 14;
     }
     y += 18;
@@ -197,7 +197,7 @@ function drawLaterPages(doc, r) {
   const list = r.entries.filter((e) => e.activity.type !== "inspection" && (e.code === ST.A || e.code === ST.L));
   const COLX = [30, 303], COLW = 262, BOTTOM = 805, RH = 14;
   let top = y;
-  const head = (x) => { rect(doc, x, top, COLW, 15, LIGHT); txt(doc, "Date", x + 6, top + 11, { size: 8.5, bold: true }); txt(doc, "Activity", x + 66, top + 11, { size: 8.5, bold: true }); txt(doc, "Status", x + 220, top + 11, { size: 8.5, bold: true }); };
+  const head = (x) => { rect(doc, x, top, COLW, 15, LIGHT); txt(doc, "Date", x + 6, top + 11, { size: 8.5, bold: true }); txt(doc, "Activity", x + 80, top + 11, { size: 8.5, bold: true }); txt(doc, "Status", x + 224, top + 11, { size: 8.5, bold: true }); };
   let col = 0, yy = top + 17;
   head(COLX[0]);
   for (const e of list) {
@@ -207,7 +207,7 @@ function drawLaterPages(doc, r) {
     }
     const x = COLX[col];
     rect(doc, x, yy, COLW, 13, tint[e.code]);
-    txt(doc, e.date, x + 6, yy + 9, { size: 8.5 }); txt(doc, e.name.slice(0, 28), x + 66, yy + 9, { size: 8.5 }); txt(doc, e.label, x + 220, yy + 9, { size: 8.5 });
+    txt(doc, pretty(e.date), x + 6, yy + 9, { size: 8.5 }); txt(doc, e.name.slice(0, 26), x + 80, yy + 9, { size: 8.5 }); txt(doc, e.label, x + 224, yy + 9, { size: 8.5 });
     yy += RH;
   }
   if (!list.length) txt(doc, "He was not absent or late in this period.", 36, top + 28, { size: 8.5 });
