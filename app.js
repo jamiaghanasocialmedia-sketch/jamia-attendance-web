@@ -5,7 +5,7 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 import { firebaseConfig } from "./firebase-config.js";
 import * as C from "./core.js";
 import { S, ST } from "./core.js";
-import { h, $, toast, modal, confirmBox, chips, check, dateRow, appBar, pill, navBar, modalOpen } from "./ui.js";
+import { h, $, toast, modal, confirmBox, leaveDialog, chips, check, dateRow, appBar, pill, navBar, modalOpen } from "./ui.js";
 import { studentPdf, classPdf, reportPdf } from "./pdf.js";
 import { DEFAULT_SIG } from "./sigdata.js";
 import { SECTIONS, shown, show, progress, particularsPdf } from "./particulars.js";
@@ -93,7 +93,13 @@ async function commitWithProof(code, ops) {
   ops(b);
   await b.commit();
 }
+// After the code has been entered once, it is remembered for 15 minutes (in memory only; cleared on sign out).
+const CODE_MINUTES = 15;
+let codeMemo = null;
+const forgetCode = () => { codeMemo = null; };
 function askAdminCode(onOk) {
+  if (codeMemo && Date.now() - codeMemo.at < CODE_MINUTES * 60000) { onOk(codeMemo.code); return; }
+  codeMemo = null;
   modal((close) => {
     const inp = h("input", { type: "password", inputmode: "numeric", placeholder: "Admin code" });
     const err = h("div", { class: "err" });
@@ -102,7 +108,7 @@ function askAdminCode(onOk) {
       if (left > 0) { err.textContent = `Too many wrong attempts. Try again in ${Math.ceil(left / 60)} minute(s).`; return; }
       go.disabled = true;
       try {
-        if (await verifyCode(inp.value)) { Lock.reset(); close(); onOk(inp.value); }
+        if (await verifyCode(inp.value)) { Lock.reset(); codeMemo = { code: inp.value, at: Date.now() }; close(); onOk(inp.value); }
         else { Lock.fail(); err.textContent = "Wrong code."; }
       } catch { err.textContent = "Could not check the code. You need internet for this."; }
       go.disabled = false;
@@ -146,7 +152,7 @@ function ensureExamListener() {
     clearTimeout(examTimer); examTimer = setTimeout(render, 250);
   }, () => {}));
 }
-function stopData() {
+function stopData() { forgetCode();
   regs.forEach((r) => r()); regs = [];
   examOn = false; Object.assign(S, { me: null, classes: [], students: [], activities: [], users: [], dutyRules: C.DEFAULT_DUTY_RULES, dutyDays: {}, sportsEx: [], clinic: [], leaves: [], leaveRules: C.DEFAULT_LEAVE_RULES, competitions: [], compResults: [], particulars: {}, examHist: {}, academicYear: C.DEFAULT_ACADEMIC_YEAR, signature: null });
   liveStop();
@@ -212,7 +218,7 @@ async function loginWith(id, pw) {
   } catch (e) { loginMsg = friendly(e); phase = "login"; }
   busy = false; render();
 }
-async function logout() { stopData(); await signOut(auth); loginMsg = ""; phase = "login"; render(); }
+async function logout() { forgetCode(); stopData(); await signOut(auth); loginMsg = ""; phase = "login"; render(); }
 
 function loginView() {
   const saved = Vault.list();
@@ -507,15 +513,33 @@ async function twinUpdate(cur, edits) {
 
 function sheetDetail(v) {
   watchSheet(v.id);
-  const back = () => go("home", { tab: "today", date: v.back && v.back.date });
+  const leave = () => go("home", { tab: "today", date: v.back && v.back.date });
+  let back = leave;
   if (!live.sheetLoaded) return h("div", {}, appBar("Sheet", "", { back }), h("div", { class: "pad" }, "Loading..."));
   const cur = live.sheet;
   if (!cur) { setTimeout(back, 0); return h("div", { class: "pad" }, "This sheet was deleted."); }
   const act = S.activities.find((a) => a.id === cur.activityId), insp = act && C.isInspection(act), absentBase = cur.base === ST.A, noLate = act && C.isNoLate(act);
   const B = byId();
   v.edits ||= null;
-  const save = () => askAdminCode(async (code) => {});
   const editing = !!v.edits;
+  const sameMarks = (a, b) => { const k = new Set([...Object.keys(a), ...Object.keys(b)]); for (const i of k) if ((a[i] ?? null) !== (b[i] ?? null)) return false; return true; };
+  const dirty = () => editing && !sameMarks(v.edits, cur.marks || {});
+  const doSave = async () => {
+    v.busy = true; render();
+    try {
+      const twin = await twinUpdate(cur, v.edits);
+      await commitWithProof(v.code, (b) => {
+        b.update(doc(db, "sessions", v.id), { marks: v.edits, correctedAt: serverTimestamp(), correctedBy: S.me.name });
+        if (twin) b.update(doc(db, "sessions", twin.id), { marks: twin.marks, correctedAt: serverTimestamp(), correctedBy: S.me.name });
+      });
+      v.edits = null; v.code = ""; v.msg = "Saved." + (twin ? ` ${twin.name} was updated too for ${twin.count} student(s) (prayed together).` : "");
+    }
+    catch (e) { if (String(e.code).includes("permission-denied")) { forgetCode(); v.msg = "Rejected: wrong admin code."; } else v.msg = friendly(e); }
+    v.busy = false; render();
+    return !v.edits;
+  };
+  // Going back with changes that are not saved: offer Save / Discard.
+  back = () => (dirty() ? leaveDialog("You changed this sheet but have not saved it.", async () => { if (await doSave()) leave(); }, () => { v.edits = null; v.code = ""; leave(); }) : leave());
   return h("div", {}, appBar((act ? act.name : "Sheet") + sheetSuffix(act, cur) + " - " + clsName(cur.classId), C.pretty(cur.date), { back }),
     h("div", { class: "pad" },
       h("div", { class: "card", style: { background: "var(--light)" } }, h("div", {}, "Taken by " + cur.takerName),
@@ -523,20 +547,8 @@ function sheetDetail(v) {
         h("div", {}, cur.pending ? "Waiting to sync" : "Synced"), v.msg ? h("div", { class: "b" }, v.msg) : null),
       h("div", { class: "row wrap" }, !editing ?
         h("button", { onclick: () => askAdminCode((code) => { v.code = code; v.edits = { ...cur.marks }; v.msg = ""; render(); }) }, "Correct this sheet (admin code)") :
-        [h("button", { disabled: v.busy, onclick: async () => {
-          v.busy = true; render();
-          try {
-            const twin = await twinUpdate(cur, v.edits);
-            await commitWithProof(v.code, (b) => {
-              b.update(doc(db, "sessions", v.id), { marks: v.edits, correctedAt: serverTimestamp(), correctedBy: S.me.name });
-              if (twin) b.update(doc(db, "sessions", twin.id), { marks: twin.marks, correctedAt: serverTimestamp(), correctedBy: S.me.name });
-            });
-            v.edits = null; v.code = ""; v.msg = "Saved." + (twin ? ` ${twin.name} was updated too for ${twin.count} student(s) (prayed together).` : "");
-          }
-          catch (e) { v.msg = String(e.code).includes("permission-denied") ? "Rejected: wrong admin code." : friendly(e); }
-          v.busy = false; render();
-        } }, v.busy ? "Saving..." : "Save"),
-        h("button", { class: "o", onclick: () => { v.edits = null; v.code = ""; render(); } }, "Cancel"),
+        [h("button", { disabled: v.busy, onclick: doSave }, v.busy ? "Saving..." : "Save"),
+        h("button", { class: "o", onclick: () => { const drop = () => { v.edits = null; v.code = ""; render(); }; dirty() ? confirmBox("Discard changes?", "The changes you made to this sheet will be lost.", "Discard", drop, true) : drop(); } }, "Cancel"),
         h("button", { class: "o", onclick: () => confirmBox("Delete this sheet?", "The sheet is removed, so the taker can submit it again. This cannot be undone.", "Delete", async () => {
           try { await commitWithProof(v.code, (b) => b.delete(doc(db, "sessions", v.id))); } catch (e) { v.msg = friendly(e); render(); }
         }, true) }, "Delete")]),
@@ -892,7 +904,7 @@ function partForm(v) {
   if (!v.f) { const rec = S.particulars[st.id]; v.f = { ...(rec ? rec.d : {}) }; if (!v.f.fullName) v.f.fullName = st.name; v.orig = JSON.stringify(v.f); }
   const f = v.f, dirty = () => JSON.stringify(v.f) !== v.orig;
   const leave = () => (v.after === "view" ? go("pView", { sid: st.id, from }) : go(from.name, from));
-  const back = () => (dirty() ? confirmBox("Discard changes?", "What you typed for this student has not been saved.", "Discard", leave, true) : leave());
+  const back = () => (dirty() ? leaveDialog("What you typed for this student has not been saved.", () => save(), leave) : leave());
   const save = async () => {
     if (v.saving) return;
     const d = {};
@@ -1126,7 +1138,7 @@ function changeCodeDialog() {
       if (a.value.length < 4 || b.value.length < 4 || b.value !== c.value) { err.textContent = "Check the codes (4+ digits, new codes must match)."; return; }
       if (Lock.left() > 0) { err.textContent = "Too many wrong attempts. Try again later."; return; }
       ok.disabled = true;
-      try { await commitWithProof(a.value, (bt) => bt.set(doc(db, "settings", "admin"), { code: b.value })); Lock.reset(); toast("Admin code changed."); close(); }
+      try { await commitWithProof(a.value, (bt) => bt.set(doc(db, "settings", "admin"), { code: b.value })); forgetCode(); Lock.reset(); toast("Admin code changed."); close(); }
       catch (e) { if (String(e.code).includes("permission-denied")) { Lock.fail(); err.textContent = "Wrong current code."; } else err.textContent = "Could not change it. You need internet for this."; ok.disabled = false; }
     } }, "Change");
     return [h("h3", {}, "Change admin code"), a, b, c, err, h("div", { class: "row" }, h("button", { class: "o", onclick: close }, "Cancel"), h("div", { class: "grow" }), ok)];

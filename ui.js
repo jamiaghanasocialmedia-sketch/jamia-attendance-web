@@ -46,6 +46,14 @@ export function confirmBox(title, text, okLabel, onOk, danger = false) {
       h("button", { class: danger ? "danger" : "", onclick: () => { close(); onOk(); } }, okLabel))]);
 }
 
+/** "You have unsaved changes": Save, Discard, or keep editing. */
+export function leaveDialog(text, onSave, onDiscard) {
+  modal((close) => [h("h3", {}, "Save your changes?"), h("div", {}, text),
+    h("button", { onclick: () => { close(); onSave(); } }, "Save"),
+    h("button", { class: "danger", onclick: () => { close(); onDiscard(); } }, "Discard changes"),
+    h("button", { class: "o", onclick: close }, "Keep editing")]);
+}
+
 export function chips(items, selected, onPick) {
   return h("div", { class: "hscroll" }, items.map(([id, label]) =>
     h("button", { class: "chip" + (id === selected ? " on" : ""), onclick: () => onPick(id) }, label)));
