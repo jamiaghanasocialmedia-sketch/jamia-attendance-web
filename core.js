@@ -29,7 +29,7 @@ export const DEFAULT_ACTIVITIES = [
   ["cleanliness", "General Cleanliness", "Inspection", "inspection", 12], ["sports", "Sports", "Sports", "attendance", 13],
   ["jamia_classes", "Jamia Classes", "Class", "attendance", 14, true], ["study_time", "Study Time", "Class", "attendance", 15, true],
   ["waqar_e_amal", "Waqar-e-Amal Attendance", "Inspection", "attendance", 16],
-  ["daily_tilawat", "Daily Tilawat", "Class", "attendance", 17], // group "Class" = present / absent only (no late)
+  ["daily_tilawat", "Daily Tilawat", "Class", "attendance", 0], // group "Class" = present / absent only (no late)
   ["tahajjud", "Weekly Congregational Tahajjud", "Prayers", "attendance", 0], // Fridays only, taken by Fajr takers; counts as Salat
 ].map(([id, name, group, type, order, multi]) => ({ id, name, group, type, order, active: true, multi: !!multi }));
 
