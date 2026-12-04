@@ -436,7 +436,10 @@ function todayTab(v) {
   v.group ||= "salat";
   // Four groups: Salat, Jamia Activities, Sports, and Cleanliness together with Waqar-e-Amal.
   const groupOf = (a) => (C.isInspection(a) || a.id === "waqar_e_amal" ? "clean" : a.group === "Prayers" ? "salat" : a.id === C.SPORTS_ID || a.group === "Sports" ? "sports" : "other");
-  const acts = S.activities.filter((a) => a.active && groupOf(a) === v.group);
+  // Weekly Congregational Tahajjud is only shown on Fridays (or on a day that already has a sheet for it).
+  const isFri = new Date(v.date + "T00:00:00").getDay() === 5;
+  const acts = S.activities.filter((a) => a.active && groupOf(a) === v.group
+    && (a.id !== "tahajjud" || isFri || live.sessions.some((x) => x.activityId === "tahajjud")));
   const sName = (id) => (S.students.find((s) => s.id === id) || { name: "(removed student)" }).name, cName = (id) => clsName(id);
   const showSick = () => {
     const list = S.clinic.filter((x) => x.date === v.date).sort((a, b) => sName(a.studentId).localeCompare(sName(b.studentId)));
@@ -1047,6 +1050,7 @@ async function syncActivities() {
   const acts = Object.fromEntries((await getDocs(collection(db, "activities"))).docs.map((d) => [d.id, d.data()]));
   for (const a of C.DEFAULT_ACTIVITIES) {
     if (acts[a.id] && acts[a.id].order !== a.order) ops.push((b) => b.update(doc(db, "activities", a.id), { order: a.order }));
+    if (a.id === "tahajjud" && acts[a.id] && acts[a.id].group !== a.group) ops.push((b) => b.update(doc(db, "activities", a.id), { group: a.group }));
     if (a.multi && acts[a.id] && acts[a.id].multi !== true) ops.push((b) => b.update(doc(db, "activities", a.id), { multi: true }));
     if (!acts[a.id]) { newActs++; ops.push((b) => b.set(doc(db, "activities", a.id), { name: a.name, group: a.group, type: a.type, order: a.order, active: true, multi: a.multi })); }
   }
