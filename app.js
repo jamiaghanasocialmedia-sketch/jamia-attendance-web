@@ -436,6 +436,21 @@ function hmRoot() {
   return h("div", {}, appBar(titles[v.tab] || "Housemaster", "", { menu, back: inMenu ? () => go("home", { tab: "today" }) : null }), body, navBar(tabs, v.tab, (t) => { go("home", { tab: t }); }));
 }
 
+// Colour for an attendance percentage: strong green (95%+) fading to yellow (70%) and red (40% or less).
+const PCT_STOPS = [[95, [95, 211, 138]], [90, [142, 220, 147]], [80, [201, 229, 138]], [70, [255, 224, 102]], [55, [255, 180, 84]], [40, [255, 122, 112]]];
+function pctRgb(p) {
+  if (p >= PCT_STOPS[0][0]) return PCT_STOPS[0][1];
+  const last = PCT_STOPS[PCT_STOPS.length - 1];
+  if (p <= last[0]) return last[1];
+  for (let i = 0; i < PCT_STOPS.length - 1; i++) {
+    const [p1, c1] = PCT_STOPS[i], [p2, c2] = PCT_STOPS[i + 1];
+    if (p <= p1 && p >= p2) { const t = (p1 - p) / (p1 - p2); return c1.map((x, k) => Math.round(x + (c2[k] - x) * t)); }
+  }
+  return last[1];
+}
+const rgbCss = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const softCss = (c, k = 0.2) => `rgb(${c.map((x) => Math.round(255 - (255 - x) * k)).join(",")})`; // the colour faded towards white
+
 function todayTab(v) {
   v.date ||= C.todayStr();
   watchDate(v.date);
@@ -468,16 +483,22 @@ function todayTab(v) {
     // One card per class (Mumahida, Oola ...). The boxes inside are the activities (Fajr, Zuhr ...); the class summary is at the top.
     S.classes.map((c) => {
       const oneRow = acts.length <= 6; // the prayers all fit in one row; longer lists wrap
-      const tot = { late: 0, absent: 0, needs: 0, taken: 0 }, who = { late: [], absent: [], needs: [] };
+      const tot = { late: 0, absent: 0, needs: 0, taken: 0 }, who = { late: [], absent: [], needs: [] }, all = { pts: 0, n: 0 };
       const cells = acts.map((a) => {
         const ss = live.sessions.filter((x) => x.classId === c.id && x.activityId === a.id).sort((x, y) => num(x) - num(y));
         const eff = ss.flatMap((x) => x.roster.map((id) => [C.effective(x, id, C.isInspection(a)), x.base === ST.A]));
         const late = eff.filter((e) => e[0] === ST.L).length, absent = eff.filter((e) => C.shownCode(e[0], e[1]) === ST.A).length, needs = eff.filter((e) => e[0] === ST.N).length;
         if (ss.length) { tot.taken++; tot.late += late; tot.absent += absent; tot.needs += needs; }
+        // Attendance % for this box: present 1, late half, absent 0; leave / sick / duty are left out.
+        let pts = 0, cnt = 0;
+        for (const x of ss) for (const id of x.roster) { const m = C.effective(x, id, C.isInspection(a)); if (C.isExcused(m)) continue; pts += C.scoreOf(m, x.base === ST.A, C.isInspection(a)); cnt++; }
+        const pct = cnt ? (pts / cnt) * 100 : null;
+        if (cnt) { all.pts += pts; all.n += cnt; }
         ss.forEach((x) => x.roster.forEach((id) => { const m = C.effective(x, id, C.isInspection(a)), k = C.shownCode(m, x.base === ST.A);
           const key = k === ST.L ? "late" : k === ST.A ? "absent" : k === ST.N ? "needs" : null; if (key) who[key].push({ name: sName(id), act: a.name }); }));
         const label = !ss.length ? "" : late + absent + needs === 0 ? (ss.length > 1 ? `${ss.length}x OK` : "OK") : (ss.length > 1 ? `${ss.length}x ` : "") + [late ? late + "L" : "", absent ? absent + "A" : "", needs ? needs + "N" : ""].filter(Boolean).join(" ");
-        return h("div", { class: "cell tall" + (ss.length ? " ok" : ""), title: a.name, onclick: () => {
+        return h("div", { class: "cell tall" + (ss.length ? " ok" : ""), title: a.name + (pct != null ? ` - ${Math.round(pct)}% attendance` : ""),
+          style: pct != null ? { background: rgbCss(pctRgb(pct)), color: "#1c1c1e" } : null, onclick: () => {
           if (!ss.length) return;
           if (ss.length === 1) return go("sheet", { id: ss[0].id, back: v });
           modal((close) => [h("h3", {}, "Which sheet?"), ss.map((x) => h("button", { class: "o", onclick: () => { close(); go("sheet", { id: x.id, back: v }); } }, `Session ${num(x)}` + (x.title ? " - " + x.title : ""))), h("button", { class: "t", onclick: close }, "Close")]);
@@ -489,7 +510,8 @@ function todayTab(v) {
         h("button", { class: "o", onclick: close }, "Close")]);
       const tag = (txt, bg, key, title) => h("button", { class: "sumtag", style: { background: bg }, onclick: () => showWho(key, title) }, txt);
       const tags = !tot.taken ? [] : (tot.late || tot.absent || tot.needs) ? [tot.late ? tag(`${tot.late} late`, "#FFEFC2", "late", "Late") : null, tot.absent ? tag(`${tot.absent} absent`, "#F8D4D4", "absent", "Absent") : null, tot.needs ? tag(`${tot.needs} need work`, "#FFE0B8", "needs", "Needs improvement") : null] : [h("span", { class: "sumtag", style: { background: "#D6F5DE" } }, "All OK")];
-      return h("div", { class: "card" }, h("div", { class: "row wrap" }, h("div", { class: "b grow" }, c.name), h("div", { class: "sumrow" }, tags)),
+      const avg = all.n ? (all.pts / all.n) * 100 : null;
+      return h("div", { class: "card", style: avg != null ? { background: softCss(pctRgb(avg), 0.22) } : null }, h("div", { class: "row wrap" }, h("div", { class: "b grow" }, c.name + (avg != null ? ` - ${Math.round(avg)}%` : "")), h("div", { class: "sumrow" }, tags)),
         h("div", { class: "grid" + (oneRow ? " onerow" : ""), style: { gridTemplateColumns: oneRow ? `repeat(${acts.length},minmax(0,1fr))` : "repeat(auto-fill,minmax(100px,1fr))", marginTop: "8px" } }, cells));
     }));
 }
