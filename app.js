@@ -498,7 +498,7 @@ function todayTab(v) {
           const key = k === ST.L ? "late" : k === ST.A ? "absent" : k === ST.N ? "needs" : null; if (key) who[key].push({ name: sName(id), act: a.name }); }));
         const label = !ss.length ? "" : late + absent + needs === 0 ? (ss.length > 1 ? `${ss.length}x OK` : "OK") : (ss.length > 1 ? `${ss.length}x ` : "") + [late ? late + "L" : "", absent ? absent + "A" : "", needs ? needs + "N" : ""].filter(Boolean).join(" ");
         return h("div", { class: "cell tall" + (ss.length ? " ok" : ""), title: a.name + (pct != null ? ` - ${Math.round(pct)}% attendance` : ""),
-          style: pct != null ? { background: rgbCss(pctRgb(pct)), color: "#1c1c1e" } : null, onclick: () => {
+          style: pct != null ? { background: "var(--card)", border: "1px solid var(--sep)", borderBottom: `5px solid ${rgbCss(pctRgb(pct))}` } : null, onclick: () => {
           if (!ss.length) return;
           if (ss.length === 1) return go("sheet", { id: ss[0].id, back: v });
           modal((close) => [h("h3", {}, "Which sheet?"), ss.map((x) => h("button", { class: "o", onclick: () => { close(); go("sheet", { id: x.id, back: v }); } }, `Session ${num(x)}` + (x.title ? " - " + x.title : ""))), h("button", { class: "t", onclick: close }, "Close")]);
@@ -511,7 +511,7 @@ function todayTab(v) {
       const tag = (txt, bg, key, title) => h("button", { class: "sumtag", style: { background: bg }, onclick: () => showWho(key, title) }, txt);
       const tags = !tot.taken ? [] : (tot.late || tot.absent || tot.needs) ? [tot.late ? tag(`${tot.late} late`, "#FFEFC2", "late", "Late") : null, tot.absent ? tag(`${tot.absent} absent`, "#F8D4D4", "absent", "Absent") : null, tot.needs ? tag(`${tot.needs} need work`, "#FFE0B8", "needs", "Needs improvement") : null] : [h("span", { class: "sumtag", style: { background: "#D6F5DE" } }, "All OK")];
       const avg = all.n ? (all.pts / all.n) * 100 : null;
-      return h("div", { class: "card", style: avg != null ? { background: softCss(pctRgb(avg), 0.22) } : null }, h("div", { class: "row wrap" }, h("div", { class: "b grow" }, c.name + (avg != null ? ` - ${Math.round(avg)}%` : "")), h("div", { class: "sumrow" }, tags)),
+      return h("div", { class: "card", style: avg != null ? { borderBottom: `5px solid ${rgbCss(pctRgb(avg))}` } : null }, h("div", { class: "row wrap" }, h("div", { class: "b grow" }, c.name + (avg != null ? ` - ${Math.round(avg)}%` : "")), h("div", { class: "sumrow" }, tags)),
         h("div", { class: "grid" + (oneRow ? " onerow" : ""), style: { gridTemplateColumns: oneRow ? `repeat(${acts.length},minmax(0,1fr))` : "repeat(auto-fill,minmax(100px,1fr))", marginTop: "8px" } }, cells));
     }));
 }
