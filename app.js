@@ -479,10 +479,10 @@ function todayTab(v) {
     const dd = S.dutyDays[v.date] || { day: [], night: [] };
     const part = (title, ids) => {
       const rows = ids.map((id) => ({ id, name: sName(id), cls: cName((S.students.find((x) => x.id === id) || {}).classId) })).sort((a, b) => a.name.localeCompare(b.name));
-      return h("div", { class: "card" }, h("div", { class: "b" }, `${title} (${rows.length})`),
-        rows.length ? rows.map((r) => h("div", { class: "row wrap", style: { padding: "4px 0" } }, h("div", { class: "grow" }, r.name), h("div", { class: "muted" }, r.cls || ""))) : h("div", { class: "muted" }, "Nobody recorded."));
+      return [h("div", { class: "b", style: { marginTop: "8px" } }, `${title} (${rows.length})`),
+        rows.length ? rows.map((r) => h("div", { class: "row wrap", style: { padding: "4px 0" } }, h("div", { class: "grow" }, r.name), h("div", { class: "muted" }, r.cls || ""))) : h("div", { class: "muted" }, "Nobody recorded.")];
     };
-    return [part("Day duty", dd.day), part("Night duty", dd.night)];
+    return h("div", { class: "card" }, h("div", { class: "b" }, "Security Duty"), part("Day duty", dd.day), part("Night duty", dd.night));
   };
   return h("div", { class: "pad" }, dateRow(v.date, (d) => { v.date = d; render(); }),
     h("div", { class: "hscroll" },
