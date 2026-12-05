@@ -461,7 +461,7 @@ function todayTab(v) {
   // Weekly activities only show on their own day (Fri Tahajjud, Wed Majlis-e-Ilmi, Sun Ruhani Khazain, Sat Saturday Program),
   // or on any other day that already has a sheet for them.
   const dow = new Date(v.date + "T00:00:00").getDay();
-  const WEEKLY = { tahajjud: 5, majlis_ilmi: 3, ruhani_khazain: 0, saturday_program: 6 };
+  const WEEKLY = { tahajjud: 5, friday_sermon: 5, majlis_ilmi: 3, ruhani_khazain: 0, saturday_program: 6 };
   const acts = S.activities.filter((a) => a.active && groupOf(a) === v.group
     && (!(a.id in WEEKLY) || WEEKLY[a.id] === dow || live.sessions.some((x) => x.activityId === a.id)));
   const sName = (id) => (S.students.find((s) => s.id === id) || { name: "(removed student)" }).name, cName = (id) => clsName(id);
@@ -475,13 +475,22 @@ function todayTab(v) {
     modal((close) => [h("h3", {}, `Off campus on ${C.pretty(v.date)} (${list.length})`), list.length ? list.map((x) => h("div", { class: "card" }, h("div", { class: "b" }, sName(x.studentId)),
       h("div", { class: "muted" }, `${cName(x.classId)}  -  ${C.leaveReasonLabel(x.reason)}  -  ${C.pretty(x.from)} to ${C.pretty(x.to)}`))) : h("div", {}, "Nobody is on off-campus leave on this day."), h("button", { class: "o", onclick: close }, "Close")]);
   };
+  const dutyCards = () => {
+    const dd = S.dutyDays[v.date] || { day: [], night: [] };
+    const part = (title, ids) => {
+      const rows = ids.map((id) => ({ id, name: sName(id), cls: cName((S.students.find((x) => x.id === id) || {}).classId) })).sort((a, b) => a.name.localeCompare(b.name));
+      return h("div", { class: "card" }, h("div", { class: "b" }, `${title} (${rows.length})`),
+        rows.length ? rows.map((r) => h("div", { class: "row wrap", style: { padding: "4px 0" } }, h("div", { class: "grow" }, r.name), h("div", { class: "muted" }, r.cls || ""))) : h("div", { class: "muted" }, "Nobody recorded."));
+    };
+    return [part("Day duty", dd.day), part("Night duty", dd.night)];
+  };
   return h("div", { class: "pad" }, dateRow(v.date, (d) => { v.date = d; render(); }),
     h("div", { class: "hscroll" },
-      [["salat", "Salat"], ["other", "Jamia Activities"], ["sports", "Sports"], ["clean", "Cleanliness & Waqar-e-Amal"]].map(([id, label]) =>
+      [["salat", "Salat"], ["other", "Jamia Activities"], ["sports", "Sports"], ["clean", "Cleanliness"], ["duty", "Security Duty"]].map(([id, label]) =>
         h("button", { class: "chip" + (id === v.group ? " on" : ""), onclick: () => { v.group = id; render(); } }, label)),
-      h("button", { class: "chip act", onclick: showSick }, "Sick today"), h("button", { class: "chip act", onclick: showLeave }, "On leave today")),
+      h("button", { class: "chip act", onclick: showSick }, "Sick today"), h("button", { class: "chip act", onclick: showLeave }, "Leave")),
     // One card per class (Mumahida, Oola ...). The boxes inside are the activities (Fajr, Zuhr ...); the class summary is at the top.
-    S.classes.map((c) => {
+    v.group === "duty" ? dutyCards() : S.classes.map((c) => {
       const oneRow = acts.length <= 6; // the prayers all fit in one row; longer lists wrap
       const tot = { late: 0, absent: 0, needs: 0, taken: 0 }, who = { late: [], absent: [], needs: [] }, all = { pts: 0, n: 0 };
       const cells = acts.map((a) => {
