@@ -38,7 +38,7 @@
   --ec-depth: 0 14px 36px #0005, 0 3px 6px #0004;
   --ec-surface: radial-gradient(110% 100% at 0% 0%, #fff8f00a,transparent 70%),
     linear-gradient(160deg,#ffffff06,transparent 65%),var(--ec-panel);
-  --ec-metal: url("assets/graphite.webp");
+  --ec-metal: url("assets/satin-dark.jpg");
   --ec-rim: linear-gradient(144deg,#fff8ebcc,#e8ddd231 19%,#d1c6be22 68%,#fff5dc87 100%);
   --ec-glass: radial-gradient(ellipse 75% 55% at 80% 130%,#d1b59870,transparent),
     linear-gradient(163deg,#4d4946e3,#272525ec 48%,#34302df5);
@@ -64,7 +64,7 @@
   --ec-pop: #fcfaf6;
   --ec-depth: 0 12px 30px #4937211c, 0 3px 6px #42301b18;
   --ec-surface: linear-gradient(135deg,#fff9,transparent),var(--ec-panel);
-  --ec-metal: url("assets/pearl.webp");
+  --ec-metal: url("assets/satin-light.jpg");
   --ec-rim: linear-gradient(140deg,#fff,#a4978566 40%,#ae9a865e 69%,#fff);
   --ec-glass: linear-gradient(165deg,#fffefa,#dfd8cf 56%,#f7f1e8);
   --ec-gloss: inset 0 1px 3px white,inset 0 -2px 4px #8e77634a,0 2px 5px #49372126;
