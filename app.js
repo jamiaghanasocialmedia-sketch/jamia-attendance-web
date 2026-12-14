@@ -1455,24 +1455,6 @@ function manageComps() {
 
 
 // ---------- Appearance ----------
-// The sign-in page is the Eclipse scene: satin background with the light/dark switch in the middle and the sign-in card below it.
-// It is one iframe that is never rebuilt (a re-render would reload it and stop the animation), shown only while the sign-in page is up.
-let eclipseEmbed = null;
-function placeEclipse() {
-  const on = !!document.querySelector(".login");
-  if (!on) { if (eclipseEmbed) eclipseEmbed.style.display = "none"; document.documentElement.classList.remove("onlogin"); return; }
-  if (!eclipseEmbed) {
-    eclipseEmbed = document.createElement("iframe"); eclipseEmbed.id = "eclipseEmbed"; eclipseEmbed.title = "Light / dark switch";
-    eclipseEmbed.src = "eclipse/?embed&without=audio"; document.body.appendChild(eclipseEmbed);
-  }
-  eclipseEmbed.style.display = "block"; document.documentElement.classList.add("onlogin");
-}
-(function loop() { try { placeEclipse(); } catch (e) { /* ignore */ } requestAnimationFrame(loop); })();
-window.addEventListener("message", (e) => {
-  if (e.origin !== location.origin || !e.data || e.data.type !== "eclipse-theme") return;
-  const t = e.data.theme, cur = document.documentElement.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  if ((t === "light" || t === "dark") && t !== cur) setTheme(t); // same as now: ignore, so "Automatic" is not overwritten when the page loads
-});
 function themePref() { try { return localStorage.getItem("theme_v2") || "light"; } catch (e) { return "light"; } }
 function setTheme(t) {
   try { localStorage.setItem("theme_v2", t); } catch (e) { /* ignore */ }
