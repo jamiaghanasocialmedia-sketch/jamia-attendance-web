@@ -1084,7 +1084,7 @@ function moreTab(v) {
     box("Majlis-e-Ilmi competitions", "Enter results: 1st, 2nd, 3rd.", h("button", { class: "o", onclick: () => go("comps") }, "Open")),
     box("Security duty list", "Who is on Day / Night duty.", h("button", { class: "o", onclick: () => go("duty") }, "Open")),
     box("Jamia off-campus leave", "", h("button", { class: "o", onclick: () => go("leave") }, "Open"), h("button", { class: "o", onclick: () => go("leaveRules") }, "Leave rules")),
-    box("Appearance", "Light, Dark, or follow this device. Saved on this device only.", chips([["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]], themePref(), (t) => { setTheme(t); render(); })),
+    box("Appearance", "Light, Dark, or follow this device. Saved on this device only.", h("div", { style: { display: "flex", justifyContent: "center", padding: "6px 0" } }, document.createElement("ec-theme-switch")), chips([["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]], themePref(), (t) => { setTheme(t); render(); })),
     box("Exam results", `Bring each student's exam results from the Jamia Exams Database: open that app, Settings, Backup, download the backup file, then import it here. ${Object.keys(S.examHist).length ? Object.keys(S.examHist).length + " students have exam results." : "Nothing imported yet."} Importing again after new exams updates the results. Housemaster only.`,
       h("button", { class: "o", onclick: examImportDialog }, "Import exams backup")),
     box("Class list (yearly update)", "Each year: download the template, update it in Excel (new students, promotions, leavers), then import it here. You see a preview before anything changes. Records of students who left are kept.",
@@ -1456,10 +1456,18 @@ function manageComps() {
 
 // ---------- Appearance ----------
 function themePref() { try { return localStorage.getItem("theme_v2") || "light"; } catch (e) { return "light"; } }
+function effTheme() { return document.documentElement.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
 function setTheme(t) {
   try { localStorage.setItem("theme_v2", t); } catch (e) { /* ignore */ }
   if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t);
+  // keep the Eclipse UI kit (switch, reveal animation, kit colours) on the same theme
+  try { if (window.EclipseUI && window.EclipseUI.theme !== effTheme()) window.EclipseUI.setTheme(effTheme()); } catch (e) { /* ignore */ }
 }
+// the kit's switch / button changed the theme: save it as the app's choice too
+document.addEventListener("ec-theme", (e) => {
+  const t = e.detail && e.detail.theme;
+  if ((t === "light" || t === "dark") && t !== effTheme()) { try { localStorage.setItem("theme_v2", t); } catch (x) { /* ignore */ } document.documentElement.setAttribute("data-theme", t); }
+});
 
 // ---------- Yearly class list from Excel ----------
 const norm = (x) => String(x == null ? "" : x).replace(/\s+/g, " ").trim();

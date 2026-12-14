@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./panel-qN5y5Qsg.js","./index-B6PT8RPW.js","./index-CQ5iOgVC.css"])))=>i.map(i=>d[i]);
-import{i as e}from"./index-B6PT8RPW.js";var t=async t=>{if(!t.debug)return{name:`debug`,phase:`output`};let{createDebugPanel:n}=await e(async()=>{let{createDebugPanel:e}=await import(`./panel-qN5y5Qsg.js`);return{createDebugPanel:e}},__vite__mapDeps([0,1,2]),import.meta.url);return n(t)};export{t as default};

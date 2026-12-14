@@ -1,1 +1,0 @@
-import{tt as e}from"./index-B6PT8RPW.js";var t={beadUV:new e(.5,.5),frame:-1};export{t};
