@@ -1084,8 +1084,7 @@ function moreTab(v) {
     box("Majlis-e-Ilmi competitions", "Enter results: 1st, 2nd, 3rd.", h("button", { class: "o", onclick: () => go("comps") }, "Open")),
     box("Security duty list", "Who is on Day / Night duty.", h("button", { class: "o", onclick: () => go("duty") }, "Open")),
     box("Jamia off-campus leave", "", h("button", { class: "o", onclick: () => go("leave") }, "Open"), h("button", { class: "o", onclick: () => go("leaveRules") }, "Leave rules")),
-    box("Appearance", "Light, Dark, or follow this device. Saved on this device only.", chips([["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]], themePref(), (t) => { setTheme(t); render(); }),
-      h("div", { id: "eclipse-slot", style: { height: "200px", marginTop: "10px", borderRadius: "18px" } })),
+    box("Appearance", "Light, Dark, or follow this device. Saved on this device only.", chips([["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]], themePref(), (t) => { setTheme(t); render(); })),
     box("Exam results", `Bring each student's exam results from the Jamia Exams Database: open that app, Settings, Backup, download the backup file, then import it here. ${Object.keys(S.examHist).length ? Object.keys(S.examHist).length + " students have exam results." : "Nothing imported yet."} Importing again after new exams updates the results. Housemaster only.`,
       h("button", { class: "o", onclick: examImportDialog }, "Import exams backup")),
     box("Class list (yearly update)", "Each year: download the template, update it in Excel (new students, promotions, leavers), then import it here. You see a preview before anything changes. Records of students who left are kept.",
@@ -1456,18 +1455,17 @@ function manageComps() {
 
 
 // ---------- Appearance ----------
-// The Eclipse switch lives in one iframe that is never rebuilt (a re-render would reload it and stop the animation).
-// It is laid over the empty #eclipse-slot box in Settings, and follows it while the page scrolls.
+// The sign-in page is the Eclipse scene: satin background with the light/dark switch in the middle and the sign-in card below it.
+// It is one iframe that is never rebuilt (a re-render would reload it and stop the animation), shown only while the sign-in page is up.
 let eclipseEmbed = null;
 function placeEclipse() {
-  const slot = document.getElementById("eclipse-slot");
-  if (!slot) { if (eclipseEmbed) eclipseEmbed.style.display = "none"; return; }
+  const on = !!document.querySelector(".login");
+  if (!on) { if (eclipseEmbed) eclipseEmbed.style.display = "none"; document.documentElement.classList.remove("onlogin"); return; }
   if (!eclipseEmbed) {
-    eclipseEmbed = document.createElement("iframe"); eclipseEmbed.id = "eclipseEmbed"; eclipseEmbed.title = "Eclipse theme switch";
+    eclipseEmbed = document.createElement("iframe"); eclipseEmbed.id = "eclipseEmbed"; eclipseEmbed.title = "Light / dark switch";
     eclipseEmbed.src = "eclipse/?embed&without=audio"; document.body.appendChild(eclipseEmbed);
   }
-  const r = slot.getBoundingClientRect();
-  Object.assign(eclipseEmbed.style, { display: "block", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+  eclipseEmbed.style.display = "block"; document.documentElement.classList.add("onlogin");
 }
 (function loop() { try { placeEclipse(); } catch (e) { /* ignore */ } requestAnimationFrame(loop); })();
 window.addEventListener("message", (e) => {
