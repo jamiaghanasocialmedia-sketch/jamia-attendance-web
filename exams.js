@@ -148,9 +148,16 @@ export function examPdf(studentName, className, entries, opts = {}) {
       T("In the name of Allah, the Gracious, the Merciful", W / 2, 16, { size: 9.5, italic: true, color: CREAM, align: "center" });
       T("JAMIA AHMADIYYA INTERNATIONAL GHANA", X, 38, { size: 13, bold: true, color: CREAM });
       T("STUDENT EXAMINATION REPORT", X, 53, { size: 9, bold: true, color: SAND });
-      T(String(studentName).slice(0, 40), X, 78, { size: 21, bold: true, color: CREAM });
+      let nm = 21, nmax = W - 2 * X;
+      if (opts.photo) {
+        const ph = 86, pw = 69, px = W - X - pw;
+        try { doc.addImage(opts.photo, "JPEG", px, 7, pw, ph); doc.setDrawColor(...SAND); doc.setLineWidth(0.8); doc.rect(px, 7, pw, ph); nmax = px - 14 - X; } catch (er) { /* bad picture: leave it out */ }
+      }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(nm);
+      while (nm > 11 && doc.getTextWidth(ascii(String(studentName).slice(0, 40))) > nmax) { nm -= 0.5; doc.setFontSize(nm); }
+      T(String(studentName).slice(0, 40), X, 78, { size: nm, bold: true, color: CREAM });
       const yrs = list.map((e) => e.y).sort(), last = list[list.length - 1];
-      if (list.length) T(`${yrs[0]} to ${yrs[yrs.length - 1]}`, X, 92, { size: 9, color: SAND });
+      if (list.length) T(`${opts.regNo ? "Reg. No. " + opts.regNo + "    |    " : ""}${yrs[0]} to ${yrs[yrs.length - 1]}`, X, 92, { size: 9, color: SAND });
       y = 116;
     } else y = 36;
   };

@@ -739,7 +739,7 @@ function examCard(st, v) {
       e.subs.map((s) => h("div", { class: "row" }, h("div", { class: "grow" }, s.n), h("div", { class: s.f ? "err b" : "b" }, fmtMark(s.m) + (s.f ? " *" : "")),
         e.e === "annual" ? h("div", { class: "muted" }, `(${fmtMark(s.a)} / ${fmtMark(s.b)})`) : null)),
       e.comp.length ? h("div", { class: "muted" }, "Compartment papers: " + e.comp.map((c) => `${c.n} ${fmtMark(c.m)} (${c.ok ? "passed" : "failed"})`).join(", ")) : null)),
-    h("button", { class: "o", onclick: () => savePdf(examPdf(st.name, st.cls || clsName(st.classId), rec.entries, { semesters: v.sem }), `exams_${st.name.replace(/[^A-Za-z0-9]+/g, "_")}.pdf`) }, "Export exam results PDF"));
+    h("button", { class: "o", onclick: () => savePdf(examPdf(st.name, st.cls || clsName(st.classId), rec.entries, { semesters: v.sem, photo: S.photos[st.id] || "", regNo: st.regNo || "" }), `exams_${st.name.replace(/[^A-Za-z0-9]+/g, "_")}.pdf`) }, "Export exam results PDF"));
 }
 function examImportDialog() {
   ensureExamListener();
@@ -875,16 +875,16 @@ const lastYear = (r) => { const e = r.entries[r.entries.length - 1]; return e ? 
 function examPeople() {
   const real = new Set(Object.keys(S.examHist).filter((k) => !k.startsWith("x_")).map((k) => examKey(S.examHist[k].name)));
   return Object.entries(S.examHist).filter(([k, r]) => r.entries.length && !(k.startsWith("x_") && real.has(examKey(r.name))))
-    .map(([k, r]) => { const st = stuById(k); return { key: k, name: st ? st.name : r.name, alt: r.name, cls: lastCls(r), year: lastYear(r), active: st ? st.active : false }; });
+    .map(([k, r]) => { const st = stuById(k); return { key: k, name: st ? st.name : r.name, alt: r.name, reg: st ? st.regNo || "" : "", cls: lastCls(r), year: lastYear(r), active: st ? st.active : false }; });
 }
 function examHomeScreen(v) {
-  ensureExamListener();
+  ensureExamListener(); ensurePhotos();
   v.q ??= ""; v.cls ??= null;
   const all = examPeople(), have = all.length;
   const q = v.q.trim().toLowerCase();
   const order = (c) => { const i = S.classes.findIndex((x) => x.name === c); return i < 0 ? 999 : i; };
   const clsList = [...new Set(all.map((p) => p.cls).filter(Boolean))].sort((x, y) => order(x) - order(y) || x.localeCompare(y));
-  const list = all.filter((p) => (!v.cls || p.cls === v.cls) && (!q || q.split(/\s+/).every((w) => (p.name + " " + p.alt).toLowerCase().includes(w))))
+  const list = all.filter((p) => (!v.cls || p.cls === v.cls) && (!q || q.split(/\s+/).every((w) => (p.name + " " + p.alt + " " + p.reg).toLowerCase().includes(w) || (p.reg && p.reg.toLowerCase().includes(w))))
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   const rows = q || v.cls ? list.slice(0, 40) : [];
   return h("div", {}, appBar("Examination database", "Find a student", { back: () => go("home") }),
@@ -892,20 +892,20 @@ function examHomeScreen(v) {
       h("div", { class: "card" }, h("div", { class: "b" }, "Update the exams database"),
         h("div", { class: "muted" }, `${have ? have + " students have exam results." : "No exam results yet."} After new exams are entered in the Jamia Exams Database, download its backup file and import it here.`),
         h("div", { style: { marginTop: "8px" } }, h("button", { onclick: examImportDialog }, "Import exams backup"))),
-      input("eq", { placeholder: "Search a student by name", value: v.q, oninput: (e) => { v.q = e.target.value; render(); } }),
+      input("eq", { placeholder: "Search a student by name or registration no.", value: v.q, oninput: (e) => { v.q = e.target.value; render(); } }),
       chips([[null, "All classes"], ...clsList.map((c) => [c, c])], v.cls, (c) => { v.cls = c; render(); }),
       !q && !v.cls ? h("div", { class: "muted" }, "Type a name, or pick a class to see its students.") : null,
-      rows.map((p) => h("div", { class: "card tap", onclick: () => go("eStudent", { sid: p.key, from: v }) }, h("div", { class: "row" },
-        h("div", { class: "grow" }, h("div", { class: "b" }, p.name), h("div", { class: "muted" }, `${p.cls}${p.year ? "   " + p.year : ""}`))))),
+      rows.map((p) => h("div", { class: "card tap", onclick: () => go("eStudent", { sid: p.key, from: v }) }, h("div", { class: "row" }, avatar(p.key, 40),
+        h("div", { class: "grow" }, h("div", { class: "b" }, p.name), h("div", { class: "muted" }, [p.reg, p.cls, p.year].filter(Boolean).join("   "))))),
       (q || v.cls) && !list.length ? h("div", { class: "muted" }, "No student found.") : null,
       rows.length && list.length > rows.length ? h("div", { class: "muted" }, `Showing the first ${rows.length} of ${list.length}. Type more of the name to narrow it down.`) : null));
 }
 function examStudentScreen(v) {
-  ensureExamListener();
+  ensureExamListener(); ensurePhotos();
   const rec = S.examHist[v.sid], from = v.from;
   if (!rec) return h("div", { class: "pad" }, h("div", { class: "err" }, "Student not found."), h("button", { onclick: () => go("eHome") }, "Back"));
   const st = stuById(v.sid) || { id: v.sid, name: rec.name, cls: lastCls(rec) };
-  return h("div", {}, appBar(st.name, st.cls || lastCls(rec) || clsName(st.classId), { back: () => go(from.name, from) }), h("div", { class: "pad" }, examCard(st, v)));
+  return h("div", {}, appBar(st.name, st.cls || lastCls(rec) || clsName(st.classId), { back: () => go(from.name, from) }), h("div", { class: "pad" }, st.regNo || S.photos[st.id] ? h("div", { class: "card" }, h("div", { class: "row" }, avatar(st.id, 56), h("div", { class: "grow" }, h("div", { class: "b" }, st.name), h("div", { class: "muted" }, st.regNo ? "Reg. No. " + st.regNo : "")))) : null, examCard(st, v)));
 }
 
 // ---------- Student particulars (personal records) ----------
