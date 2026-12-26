@@ -63,11 +63,21 @@ function drawTop(doc, r, L) {
   txt(doc, "In the name of Allah, the Gracious, the Merciful", 297, 16 * s, { size: 9.5, italic: true, color: CREAM, align: "center" });
   txt(doc, "JAMIA AHMADIYYA INTERNATIONAL GHANA", 30, 38 * s, { size: 13, bold: true, color: CREAM });
   txt(doc, "STUDENT RECORD", 30, 53 * s, { size: 9, bold: true, color: SAND });
-  txt(doc, r.student.name.slice(0, 40), 30, 76 * s, { size: 21 * (0.85 + 0.15 * s), bold: true, color: CREAM });
+  // photo on the right of the header (when the student has one)
+  let nameMax = 535;
+  if (r.photo) {
+    const ph = Math.round(L.hh - 14), pw = Math.round(ph * 0.8), px = W - 30 - pw;
+    try { doc.addImage(r.photo, "JPEG", px, 7, pw, ph); doc.setDrawColor(...SAND); doc.setLineWidth(0.8); doc.rect(px, 7, pw, ph); nameMax = px - 14 - 30; } catch (e) { /* bad picture: leave it out */ }
+  }
+  let nameSize = 21 * (0.85 + 0.15 * s);
+  const nm = r.student.name.slice(0, 40);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(nameSize);
+  while (nameSize > 11 && doc.getTextWidth(nm) > nameMax) { nameSize -= 0.5; doc.setFontSize(nameSize); }
+  txt(doc, nm, 30, 76 * s, { size: nameSize, bold: true, color: CREAM });
   const now = new Date();
   txt(doc, `Period: ${dm(r.from)} ${r.from.slice(0, 4)} to ${dm(r.to)} ${r.to.slice(0, 4)}     Printed: ${dm(now.toISOString().slice(0, 10))} ${now.getFullYear()}`, 30, 92 * s, { size: 9, color: SAND });
   let y = L.hh + 18 * s;
-  [["Class", r.className], ["Country", r.student.country || "-"]].forEach(([k, v], i) => {
+  [["Class", r.className], ["Country", r.student.country || "-"], ...(r.student.regNo ? [["Registration number", r.student.regNo]] : [])].forEach(([k, v], i) => {
     txt(doc, k, 30 + i * 135, y + L.det * 0.2, { size: 8, color: GREY });
     txt(doc, v.slice(0, 24), 30 + i * 135, y + L.det * 0.6, { size: 11, bold: true });
   });

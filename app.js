@@ -8,6 +8,7 @@ import { S, ST } from "./core.js";
 import { h, $, toast, modal, confirmBox, leaveDialog, chips, check, dateRow, appBar, pill, navBar, modalOpen } from "./ui.js";
 import { studentPdf, classPdf, reportPdf } from "./pdf.js";
 import { DEFAULT_SIG } from "./sigdata.js";
+import { matchPeople, photoFromFile, studentMatches, regKey } from "./photos.js";
 import { SECTIONS, shown, show, progress, particularsPdf } from "./particulars.js";
 import { buildHistories, matchStudents, entriesFor, leftovers, keyOf as examKey, examPdf, EXAM_NAME, fmtMark } from "./exams.js";
 
@@ -33,7 +34,7 @@ const friendly = (e) => {
 const arr = (v) => (Array.isArray(v) ? v : []);
 const mUser = (d) => { const x = d.data(); return { uid: d.id, name: x.name || "", username: x.username || "", role: x.role || "taker", activities: arr(x.activities), classes: arr(x.classes), active: x.active !== false, canEnterDuty: !!x.canEnterDuty, canClinic: !!x.canClinic, canLeave: !!x.canLeave, canCompetitions: !!x.canCompetitions, canParticulars: !!x.canParticulars, canRegistry: !!x.canRegistry, canKitchen: !!x.canKitchen }; };
 const mClass = (d) => ({ id: d.id, name: d.data().name || d.id, order: d.data().order || 0 });
-const mStudent = (d) => { const x = d.data(); return { id: d.id, name: x.name || "", country: x.country || "", aims: x.aims || "", classId: x.classId || "", active: x.active !== false }; };
+const mStudent = (d) => { const x = d.data(); return { id: d.id, name: x.name || "", country: x.country || "", aims: x.aims || "", regNo: x.regNo || "", classId: x.classId || "", active: x.active !== false }; };
 const mActivity = (d) => { const x = d.data(); return { id: d.id, name: x.name || d.id, group: x.group || "", type: x.type || "attendance", order: x.order || 0, active: x.active !== false, multi: !!x.multi }; };
 const mSession = (d) => { const x = d.data(); return { id: d.id, classId: x.classId || "", date: x.date || "", activityId: x.activityId || "", takerName: x.takerName || "", takerUid: x.takerUid || "", pair: x.pair || "", roster: arr(x.roster), marks: x.marks || {}, base: x.base || "P", deviceLocal: x.deviceLocal || "", n: x.n || 0, title: x.title || "", pending: d.metadata.hasPendingWrites }; };
 const isHM = () => S.me && S.me.role === "housemaster";
@@ -152,9 +153,20 @@ function ensureExamListener() {
     clearTimeout(examTimer); examTimer = setTimeout(render, 250);
   }, () => {}));
 }
-function stopData() { forgetCode();
+/** student photos are loaded only when a screen needs them (about 10 KB each) */
+let photosOn = false, photosTimer = 0;
+function ensurePhotos() {
+  if (photosOn || !S.me || !(S.me.role === "housemaster" || S.me.canParticulars || S.me.canRegistry)) return;
+  photosOn = true;
+  regs.push(onSnapshot(collection(db, "photos"), (s) => {
+    for (const ch of s.docChanges()) { if (ch.type === "removed") delete S.photos[ch.doc.id]; else S.photos[ch.doc.id] = ch.doc.data().d || ""; }
+    clearTimeout(photosTimer); photosTimer = setTimeout(render, 250);
+  }, () => {}));
+}
+const avatar = (id, w = 40) => (S.photos[id] ? h("img", { src: S.photos[id], alt: "", style: { width: w + "px", height: Math.round(w * 1.25) + "px", objectFit: "cover", borderRadius: "10px", flex: "none" } }) : null);
+function stopData() { forgetCode(); photosOn = false;
   regs.forEach((r) => r()); regs = [];
-  examOn = false; Object.assign(S, { me: null, classes: [], students: [], activities: [], users: [], dutyRules: C.DEFAULT_DUTY_RULES, dutyDays: {}, sportsEx: [], clinic: [], leaves: [], leaveRules: C.DEFAULT_LEAVE_RULES, competitions: [], compResults: [], particulars: {}, examHist: {}, academicYear: C.DEFAULT_ACADEMIC_YEAR, signature: null });
+  examOn = false; Object.assign(S, { photos: {}, me: null, classes: [], students: [], activities: [], users: [], dutyRules: C.DEFAULT_DUTY_RULES, dutyDays: {}, sportsEx: [], clinic: [], leaves: [], leaveRules: C.DEFAULT_LEAVE_RULES, competitions: [], compResults: [], particulars: {}, examHist: {}, academicYear: C.DEFAULT_ACADEMIC_YEAR, signature: null });
   liveStop();
 }
 // sessions for one date / one sheet
@@ -259,10 +271,10 @@ function pickStudents(state, key, { single = false, redraw } = {}) {
   // class chips + search + list; state[key] = Set of ids; state.cid, state.q
   const cid = state.cid || (S.classes[0] || {}).id;
   const q = (state.q || "").trim().toLowerCase();
-  const list = (q ? S.students.filter((s) => s.name.toLowerCase().includes(q)) : S.students.filter((s) => s.classId === cid)).filter((s) => s.active)
+  const list = (q ? S.students.filter((s) => studentMatches(s, q)) : S.students.filter((s) => s.classId === cid)).filter((s) => s.active)
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   return [
-    input("pq", { placeholder: "Search by name", value: state.q || "", oninput: (e) => { state.q = e.target.value; rd(); } }),
+    input("pq", { placeholder: "Search by name or registration no.", value: state.q || "", oninput: (e) => { state.q = e.target.value; rd(); } }),
     q ? null : chips(S.classes.map((c) => [c.id, c.name]), cid, (id) => { state.cid = id; rd(); }),
     list.map((s) => {
       const on = state[key].has(s.id);
@@ -597,30 +609,46 @@ function sheetDetail(v) {
 function studentsTab(v) {
   v.q ??= ""; v.archived ??= false;
   const cid = v.cid || (S.classes[0] || {}).id, q = v.q.trim().toLowerCase();
-  const list = S.students.filter((s) => (q ? s.name.toLowerCase().includes(q) : s.classId === cid) && (s.active || v.archived)).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const list = S.students.filter((s) => (q ? studentMatches(s, q) : s.classId === cid) && (s.active || v.archived)).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  ensurePhotos();
   return h("div", { class: "pad" },
-    input("sq", { placeholder: "Search by name", value: v.q, oninput: (e) => { v.q = e.target.value; render(); } }),
+    input("sq", { placeholder: "Search by name or registration no.", value: v.q, oninput: (e) => { v.q = e.target.value; render(); } }),
     q ? null : chips(S.classes.map((c) => [c.id, `${c.name} (${S.students.filter((s) => s.classId === c.id && s.active).length})`]), cid, (id) => { v.cid = id; render(); }),
     h("div", { class: "row" }, h("button", { onclick: () => studentDialog(null, cid) }, "Add student"), h("div", { class: "grow" }), check("Archived", v.archived, (on) => { v.archived = on; render(); })),
-    list.map((s) => h("div", { class: "card tap", onclick: () => studentDialog(s, cid) }, h("div", { class: "row" },
-      h("div", { class: "grow" }, h("div", { class: "b" }, s.name), h("div", { class: "muted" }, [s.country, s.aims && "AIMS " + s.aims].filter(Boolean).join(" - ") + (s.active ? "" : "   [archived]"))),
+    list.map((s) => h("div", { class: "card tap", onclick: () => studentDialog(s, cid) }, h("div", { class: "row" }, avatar(s.id, 40),
+      h("div", { class: "grow" }, h("div", { class: "b" }, s.name), h("div", { class: "muted" }, [s.regNo, s.country, s.aims && "AIMS " + s.aims].filter(Boolean).join(" - ") + (s.active ? "" : "   [archived]"))),
       h("button", { class: "o", onclick: (e) => { e.stopPropagation(); go("record", { st: s, back: v }); } }, "Record")))));
 }
 function studentDialog(init, defCls) {
+  ensurePhotos();
   modal((close) => {
-    const f = { name: init ? init.name : "", country: init ? init.country : "", aims: init ? init.aims : "", cls: init ? init.classId : defCls, active: init ? init.active : true };
+    const f = { name: init ? init.name : "", country: init ? init.country : "", aims: init ? init.aims : "", regNo: init ? init.regNo : "", cls: init ? init.classId : defCls, active: init ? init.active : true };
+    let photo = init ? (S.photos[init.id] || "") : "", photoChanged = false;
     const inp = (k, ph) => h("input", { type: "text", placeholder: ph, value: f[k], oninput: (e) => (f[k] = e.target.value) });
     const clsBox = h("div", {});
     const drawCls = () => clsBox.replaceChildren(chips(S.classes.map((c) => [c.id, c.name]), f.cls, (id) => { f.cls = id; drawCls(); }));
     drawCls();
-    return [h("h3", {}, init ? "Edit student" : "Add student"), inp("name", "Name"), inp("country", "Country"), inp("aims", "AIMS number (optional)"),
+    const err = h("div", { class: "err" }), pbox = h("div", { class: "row" });
+    const file = h("input", { type: "file", accept: "image/*", style: "display:none", onchange: async () => {
+      const x = file.files[0]; if (!x) return; err.textContent = "";
+      try { photo = await photoFromFile(x); photoChanged = true; drawPhoto(); } catch (e) { err.textContent = e.message || "Could not read that picture."; }
+    } });
+    const drawPhoto = () => pbox.replaceChildren(photo ? h("img", { src: photo, alt: "", style: { width: "64px", height: "80px", objectFit: "cover", borderRadius: "10px" } }) : h("div", { class: "muted", style: { width: "64px" } }, "No photo"),
+      h("button", { class: "o", onclick: () => file.click() }, photo ? "Change photo" : "Add photo"),
+      photo ? h("button", { class: "o", onclick: () => { photo = ""; photoChanged = true; drawPhoto(); } }, "Remove") : null);
+    drawPhoto();
+    return [h("h3", {}, init ? "Edit student" : "Add student"), inp("name", "Name"), inp("regNo", "Registration number (e.g. GHA0212013)"), inp("country", "Country"), inp("aims", "AIMS number (optional)"),
+      pbox, file, err,
       h("div", { class: "muted" }, "Class (pick another class to transfer)"), clsBox,
       init ? check("Active (untick to archive: removed from attendance lists, history is kept)", f.active, (on) => (f.active = on)) : null,
       h("div", { class: "row" }, h("button", { class: "o", onclick: close }, "Cancel"), h("div", { class: "grow" }), h("button", { onclick: async () => {
         if (!f.name.trim() || !f.cls) return;
         const id = init ? init.id : doc(collection(db, "students")).id;
-        await setDoc(doc(db, "students", id), { name: f.name.trim(), country: f.country.trim(), aims: f.aims.trim(), classId: f.cls, active: f.active });
-        close();
+        try {
+          await setDoc(doc(db, "students", id), { name: f.name.trim(), country: f.country.trim(), aims: f.aims.trim(), regNo: f.regNo.trim().toUpperCase(), classId: f.cls, active: f.active });
+          if (photoChanged) { if (photo) await setDoc(doc(db, "photos", id), { d: photo, updatedAt: serverTimestamp() }); else await deleteDoc(doc(db, "photos", id)); }
+          close();
+        } catch (e) { err.textContent = friendly(e); }
       } }, "Save"))];
   });
 }
@@ -732,6 +760,52 @@ function examImportDialog() {
   });
 }
 const tick = () => new Promise((r) => setTimeout(r, 30));
+function photoImportDialog() {
+  ensurePhotos();
+  modal((close) => {
+    const err = h("div", { class: "err" }), file = h("input", { type: "file", accept: ".json,application/json", style: "display:none", onchange: async () => {
+      const f = file.files[0]; if (!f) return; err.textContent = "";
+      try {
+        err.className = "muted"; err.textContent = "Reading the file, please wait..."; await tick();
+        const data = JSON.parse(await f.text());
+        if (!data || !Array.isArray(data.people)) throw new SyntaxError("not a photo pack");
+        err.textContent = "Matching names, please wait..."; await tick();
+        const m = matchPeople(S.students.filter((s) => s.active), data.people);
+        close(); photoPreviewDialog(data, m);
+      } catch (e) { err.className = "err"; err.textContent = e instanceof SyntaxError ? "That file could not be read. Choose the photo pack file you were given." : (e.message || "Could not read that file."); }
+    } });
+    return [h("h3", {}, "Import photo pack"), h("div", { class: "muted" }, "Choose the photo pack file (jamia-photo-pack.json). You will see a preview before anything is saved."), err, file,
+      h("div", { class: "row" }, h("button", { class: "o", onclick: close }, "Cancel"), h("div", { class: "grow" }), h("button", { onclick: () => file.click() }, "Choose file"))];
+  });
+}
+function photoPreviewDialog(data, m) {
+  modal((close) => {
+    const pick = new Set(m.check.filter((x) => x.score >= 0.8).map((x) => x.s.id)), err = h("div", { class: "err" });
+    const thumb = (p) => h("img", { src: p.photo, alt: "", style: { width: "34px", height: "42px", objectFit: "cover", borderRadius: "6px", flex: "none" } });
+    const go2 = h("button", { onclick: async () => {
+      go2.disabled = true; err.textContent = "";
+      const items = [...m.sure, ...m.check.filter((x) => pick.has(x.s.id))];
+      try {
+        for (let i = 0; i < items.length; i += 100) {
+          go2.textContent = `Saving ${i} of ${items.length}...`; await tick();
+          const b = writeBatch(db);
+          for (const it of items.slice(i, i + 100)) {
+            if (it.p.regNo) b.update(doc(db, "students", it.s.id), { regNo: it.p.regNo });
+            if (it.p.photo) b.set(doc(db, "photos", it.s.id), { d: it.p.photo, updatedAt: serverTimestamp() });
+          }
+          await b.commit();
+        }
+        close(); toast(`Photos and registration numbers saved for ${items.length} students.`);
+      } catch (e) { err.textContent = friendly(e); go2.disabled = false; go2.textContent = "Import"; }
+    } }, "Import");
+    return [h("h3", {}, "Photo pack preview"),
+      h("div", { class: "b" }, `${m.sure.length} students matched by name`),
+      h("div", { class: "muted" }, `${S.students.filter((s) => s.active).length} current students. ${m.none.length} have no photo in this pack (for example new students: add theirs later). ${data.people.length} people are in the pack; the rest are past students and are ignored.`),
+      m.check.length ? [h("div", { class: "b" }, `${m.check.length} similar names: tick the ones that are the same person`),
+        m.check.map((x) => h("div", { class: "row" }, thumb(x.p), h("div", { class: "grow" }, check(`${x.s.name}  =  ${x.p.name}  (${x.p.regNo || "no number"})`, pick.has(x.s.id), (on) => (on ? pick.add(x.s.id) : pick.delete(x.s.id))))))] : null,
+      err, h("div", { class: "row" }, h("button", { class: "o", onclick: close }, "Cancel"), h("div", { class: "grow" }), go2)];
+  });
+}
 function examPreviewDialog(data, m) {
   const active = S.students.filter((s) => s.active);
   const activeIds = new Set(active.map((s) => s.id));
@@ -913,7 +987,7 @@ function partFind(v) {
   const enter = v.mode === "enter";
   v.q ??= ""; v.cid ??= null;
   const q = v.q.trim().toLowerCase();
-  const list = S.students.filter((s) => (!v.cid || s.classId === v.cid) && (!q || s.name.toLowerCase().includes(q)))
+  const list = S.students.filter((s) => (!v.cid || s.classId === v.cid) && (!q || studentMatches(s, q)))
     .sort((a, b) => (b.active - a.active) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   const rows = q || v.cid ? list.slice(0, 40) : [];
   const open = (s) => {
@@ -923,7 +997,7 @@ function partFind(v) {
   };
   return h("div", {}, appBar(enter ? "Enter Record" : "View Record", "Find the student", { back: () => (isReg() ? go("home") : go("pHome")) }),
     h("div", { class: "pad" },
-      input("pq", { placeholder: "Search a student by name", value: v.q, oninput: (e) => { v.q = e.target.value; render(); } }),
+      input("pq", { placeholder: "Search a student by name or registration no.", value: v.q, oninput: (e) => { v.q = e.target.value; render(); } }),
       chips([[null, "All classes"], ...S.classes.map((c) => [c.id, c.name])], v.cid, (id) => { v.cid = id; render(); }),
       !q && !v.cid ? h("div", { class: "muted" }, "Type a name, or pick a class to see its students.") : null,
       rows.map((s) => h("div", { class: "card tap", onclick: () => open(s) }, h("div", { class: "row" },
@@ -1008,12 +1082,12 @@ function reportsTab(v) {
   const rows = v.rows, ranks = rows ? C.classRanks(rows) : [];
   const run = async (fn) => { v.loading = true; v.err = ""; render(); try { await fn(); } catch (e) { v.err = friendly(e); } v.loading = false; render(); };
   v.rq ??= "";
-  const rq = v.rq.trim().toLowerCase();
-  const found = rq ? S.students.filter((s) => s.name.toLowerCase().includes(rq)).sort((a, b) => (b.active - a.active) || a.name.toLowerCase().localeCompare(b.name.toLowerCase())).slice(0, 15) : [];
+  const rq = v.rq.trim().toLowerCase(); ensurePhotos();
+  const found = rq ? S.students.filter((s) => studentMatches(s, rq)).sort((a, b) => (b.active - a.active) || a.name.toLowerCase().localeCompare(b.name.toLowerCase())).slice(0, 15) : [];
   return h("div", { class: "pad" },
-    input("rq", { placeholder: "Search a student's report by name", value: v.rq, oninput: (e) => { v.rq = e.target.value; render(); } }),
+    input("rq", { placeholder: "Search a student's report by name or registration no.", value: v.rq, oninput: (e) => { v.rq = e.target.value; render(); } }),
     rq ? (found.length ? found.map((s) => h("div", { class: "card tap", onclick: () => go("record", { st: s, back: v }) }, h("div", { class: "row" },
-      h("div", { class: "grow" }, h("div", { class: "b" }, s.name), h("div", { class: "muted" }, clsName(s.classId) + (s.active ? "" : "   [archived]"))),
+      avatar(s.id, 36), h("div", { class: "grow" }, h("div", { class: "b" }, s.name), h("div", { class: "muted" }, [clsName(s.classId), s.regNo].filter(Boolean).join(" - ") + (s.active ? "" : "   [archived]"))),
       h("button", { class: "o" }, "Open report")))) : h("div", { class: "muted" }, "No student with that name.")) : null,
     h("div", { class: "row drow" }, h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; render(); })),
     h("div", { class: "row drow" }, h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; render(); })),
@@ -1027,7 +1101,7 @@ function reportsTab(v) {
       const ss = await fetchSessions(v.from, v.to), recs = [];
       const pupils = S.students.filter((s) => s.classId === v.cid && s.active).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
       for (const st of pupils) recs.push(C.buildStudentRecord(st, ss, v.from, v.to));
-      savePdf(classPdf(recs), `records_${clsName(v.cid).replace(/[^A-Za-z0-9]+/g, "_")}_${v.from}_to_${v.to}.pdf`);
+      savePdf(classPdf(recs.map((x) => ({ ...x, photo: S.photos[x.student.id] || "" }))), `records_${clsName(v.cid).replace(/[^A-Za-z0-9]+/g, "_")}_${v.from}_to_${v.to}.pdf`);
     }) }, v.loading ? "Working..." : "All student records of this class (1 page each)") : null,
     v.err ? h("div", { class: "err" }, v.err) : null,
     rows ? [
@@ -1054,11 +1128,12 @@ function reportsTab(v) {
 }
 
 function recordScreen(v) {
-  const st = v.st;
+  const st = v.st; ensurePhotos();
   v.from ||= C.todayStr().slice(0, 8) + "01"; v.to ||= C.todayStr();
   const back = isReg() ? () => go("rReports") : () => go("home", { tab: "students" });
   const r = v.rec;
   return h("div", {}, appBar(st.name, clsName(st.classId), { back }), h("div", { class: "pad" },
+    S.photos[st.id] || st.regNo ? h("div", { class: "card" }, h("div", { class: "row" }, avatar(st.id, 56), h("div", { class: "grow" }, h("div", { class: "b" }, st.name), h("div", { class: "muted" }, [st.regNo && "Reg. No. " + st.regNo, st.country].filter(Boolean).join("   |   "))))) : null,
     h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; render(); }), h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; render(); }),
     h("button", { disabled: v.loading, onclick: async () => {
       v.loading = true; v.err = ""; render();
@@ -1072,7 +1147,7 @@ function recordScreen(v) {
       h("div", { class: "muted" }, `${r.entries.length} sheets in this period.`),
       h("div", { class: "muted" }, `Sick: ${r.sick.length} time(s), ${r.sick.filter((x) => x.place === "hospital").length} hospital visit(s).`),
       h("div", { class: "muted" }, `Leave: ${r.leaves.length} time(s), ${r.leaves.reduce((a, l) => a + C.leaveDaysIn(l, r.from, r.to), 0)} day(s) away.`)),
-      h("button", { onclick: () => savePdf(studentPdf(r), `record_${st.name.replace(/[^A-Za-z0-9]+/g, "_")}_${v.from}_to_${v.to}.pdf`) }, "Export PDF")] : null));
+      h("button", { onclick: () => savePdf(studentPdf({ ...r, photo: S.photos[st.id] || "" }), `record_${st.name.replace(/[^A-Za-z0-9]+/g, "_")}_${v.from}_to_${v.to}.pdf`) }, "Export PDF")] : null));
 }
 
 // ---------- More ----------
@@ -1087,6 +1162,8 @@ function moreTab(v) {
     box("Appearance", "Light, Dark, or follow this device. Saved on this device only.", h("div", { style: { display: "flex", justifyContent: "center", padding: "6px 0" } }, document.createElement("ec-theme-switch")), chips([["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]], themePref(), (t) => { setTheme(t); render(); })),
     box("Exam results", `Bring each student's exam results from the Jamia Exams Database: open that app, Settings, Backup, download the backup file, then import it here. ${Object.keys(S.examHist).length ? Object.keys(S.examHist).length + " students have exam results." : "Nothing imported yet."} Importing again after new exams updates the results. Housemaster only.`,
       h("button", { class: "o", onclick: examImportDialog }, "Import exams backup")),
+    box("Photos and registration numbers", `Import the photo pack (a file made from the Milestone magazine and the graduation pictures). Students are matched by name and you check the preview before anything is saved. ${Object.keys(S.photos).length} photos saved so far. A single student's photo and number can also be added from Students, Edit.`,
+      h("button", { class: "o", onclick: photoImportDialog }, "Import photo pack")),
     box("Class list (yearly update)", "Each year: download the template, update it in Excel (new students, promotions, leavers), then import it here. You see a preview before anything changes. Records of students who left are kept.",
       h("button", { class: "o", disabled: v.syncing, onclick: importDialog }, "Import Excel"),
       h("button", { class: "o", onclick: () => downloadTemplate(false) }, "Download template"),
@@ -1404,8 +1481,8 @@ function compsScreen(back) {
       wrap.replaceChildren(info);
       const ae = document.activeElement, k = ae && ae.dataset && ae.dataset.k, pos = ae && ae.selectionStart;
       const cid = f.cid || (S.classes[0] || {}).id, q = (f.q || "").trim().toLowerCase();
-      const list = (q ? S.students.filter((s) => s.name.toLowerCase().includes(q)) : S.students.filter((s) => s.classId === cid)).filter((s) => s.active).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())).slice(0, 60);
-      wrap.append(h("div", { class: "pad", style: { padding: 0 } }, input("cq", { placeholder: "Search by name", value: f.q, oninput: (e) => { f.q = e.target.value; redraw(); } }),
+      const list = (q ? S.students.filter((s) => studentMatches(s, q)) : S.students.filter((s) => s.classId === cid)).filter((s) => s.active).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())).slice(0, 60);
+      wrap.append(h("div", { class: "pad", style: { padding: 0 } }, input("cq", { placeholder: "Search by name or registration no.", value: f.q, oninput: (e) => { f.q = e.target.value; redraw(); } }),
         q ? null : chips(S.classes.map((c) => [c.id, c.name]), cid, (id) => { f.cid = id; redraw(); }),
         list.map((s) => h("div", { class: "stu", onclick: () => add(s.id) }, h("div", { class: "grow" }, h("div", { class: "b" }, s.name), q ? h("div", { class: "muted" }, clsName(s.classId)) : null), h("span", { class: "pill", style: { background: "#EDE8DB" } }, "Add")))));
       if (k) { const el = document.querySelector(`#overlay [data-k="${k}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} } }
@@ -1479,10 +1556,10 @@ function downloadTemplate(current) {
   if (!current) { const a = document.createElement("a"); a.href = "Class_List_Template.xlsx"; a.download = "Class_List_Template.xlsx"; document.body.append(a); a.click(); a.remove(); return; }
   const cls = [...S.classes].sort((a, b) => a.order - b.order), byId = Object.fromEntries(cls.map((c) => [c.id, c]));
   const rows = S.students.filter((s) => s.active !== false).sort((a, b) => ((byId[a.classId] || {}).order || 99) - ((byId[b.classId] || {}).order || 99) || a.name.localeCompare(b.name))
-    .map((s) => [s.id, (byId[s.classId] || {}).name || "", s.name, s.country || "", s.aims || ""]);
+    .map((s) => [s.id, (byId[s.classId] || {}).name || "", s.name, s.country || "", s.aims || "", s.regNo || ""]);
   const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet([["Student ID (leave blank for new students)", "Class", "Student name", "Country", "AIMS number (optional)"], ...rows]);
-  ws["!cols"] = [{ wch: 22 }, { wch: 14 }, { wch: 36 }, { wch: 16 }, { wch: 20 }];
+  const ws = XLSX.utils.aoa_to_sheet([["Student ID (leave blank for new students)", "Class", "Student name", "Country", "AIMS number (optional)", "Registration number (optional)"], ...rows]);
+  ws["!cols"] = [{ wch: 22 }, { wch: 14 }, { wch: 36 }, { wch: 16 }, { wch: 20 }, { wch: 26 }];
   XLSX.utils.book_append_sheet(wb, ws, "Students");
   const wc = XLSX.utils.aoa_to_sheet([["Order", "Class name"], ...cls.map((c, i) => [i + 1, c.name])]); wc["!cols"] = [{ wch: 8 }, { wch: 20 }];
   XLSX.utils.book_append_sheet(wb, wc, "Classes");
@@ -1496,14 +1573,14 @@ function planImport(wb) {
   const hi = grid.findIndex((r) => r.some((c) => /student name/i.test(String(c))));
   if (hi < 0) throw new Error("Could not find the header row. Use the template (it has a 'Student name' column).");
   const head = grid[hi].map((c) => key(c)), col = (re) => head.findIndex((c) => re.test(c));
-  const cId = col(/student id/), cCls = col(/^class/), cName = col(/student name|^name/), cCty = col(/country/), cAims = col(/aims/);
+  const cId = col(/student id/), cCls = col(/^class/), cName = col(/student name|^name/), cCty = col(/country/), cAims = col(/aims/), cReg = col(/regist/);
   if (cCls < 0 || cName < 0) throw new Error("The sheet needs 'Class' and 'Student name' columns.");
   const rows = []; const errors = [];
   grid.slice(hi + 1).forEach((r, i) => {
     const name = norm(r[cName]), cls = norm(r[cCls]);
     if (!name && !cls) return;
     if (!name || !cls) { errors.push(`Row ${hi + 2 + i}: ${!name ? "name" : "class"} is missing.`); return; }
-    rows.push({ line: hi + 2 + i, id: cId >= 0 ? norm(r[cId]) : "", cls, name, country: cCty >= 0 ? norm(r[cCty]) : "", aims: cAims >= 0 ? norm(r[cAims]) : "" });
+    rows.push({ line: hi + 2 + i, id: cId >= 0 ? norm(r[cId]) : "", cls, name, country: cCty >= 0 ? norm(r[cCty]) : "", aims: cAims >= 0 ? norm(r[cAims]) : "", regNo: cReg >= 0 ? norm(r[cReg]).toUpperCase() : "" });
   });
   // classes: from the Classes sheet if present (that order), else order of first appearance
   let classNames = [];
@@ -1533,7 +1610,7 @@ function planImport(wb) {
     if (!ex) {
       let id = classId + "_n" + Math.random().toString(36).slice(2, 8);
       added.push(`${r.name} (${r.cls})`);
-      ops.push({ id, data: { name: r.name, country: r.country, aims: r.aims, classId, active: true }, isNew: true }); continue;
+      ops.push({ id, data: { name: r.name, country: r.country, aims: r.aims, regNo: r.regNo || "", classId, active: true }, isNew: true }); continue;
     }
     used.add(ex.id);
     const up = {};
@@ -1541,6 +1618,7 @@ function planImport(wb) {
     if (r.country && ex.country !== r.country) { up.country = r.country; }
     if (ex.classId !== classId) { up.classId = classId; moved.push(`${r.name}: ${clsName(ex.classId)} -> ${r.cls}`); }
     if (r.aims && ex.aims !== r.aims) up.aims = r.aims;
+    if (r.regNo && ex.regNo !== r.regNo) up.regNo = r.regNo;
     if (ex.active === false) { up.active = true; returned.push(r.name); }
     if (Object.keys(up).length) ops.push({ id: ex.id, data: up });
   }
