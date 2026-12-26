@@ -884,7 +884,7 @@ function examHomeScreen(v) {
   const q = v.q.trim().toLowerCase();
   const order = (c) => { const i = S.classes.findIndex((x) => x.name === c); return i < 0 ? 999 : i; };
   const clsList = [...new Set(all.map((p) => p.cls).filter(Boolean))].sort((x, y) => order(x) - order(y) || x.localeCompare(y));
-  const list = all.filter((p) => (!v.cls || p.cls === v.cls) && (!q || q.split(/\s+/).every((w) => (p.name + " " + p.alt + " " + p.reg).toLowerCase().includes(w) || (p.reg && p.reg.toLowerCase().includes(w))))
+  const list = all.filter((p) => (!v.cls || p.cls === v.cls) && (!q || q.split(/\s+/).every((w) => (p.name + " " + p.alt + " " + p.reg).toLowerCase().includes(w) || (p.reg && p.reg.toLowerCase().includes(w)))))
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   const rows = q || v.cls ? list.slice(0, 40) : [];
   return h("div", {}, appBar("Examination database", "Find a student", { back: () => go("home") }),
@@ -896,7 +896,7 @@ function examHomeScreen(v) {
       chips([[null, "All classes"], ...clsList.map((c) => [c, c])], v.cls, (c) => { v.cls = c; render(); }),
       !q && !v.cls ? h("div", { class: "muted" }, "Type a name, or pick a class to see its students.") : null,
       rows.map((p) => h("div", { class: "card tap", onclick: () => go("eStudent", { sid: p.key, from: v }) }, h("div", { class: "row" }, avatar(p.key, 40),
-        h("div", { class: "grow" }, h("div", { class: "b" }, p.name), h("div", { class: "muted" }, [p.reg, p.cls, p.year].filter(Boolean).join("   "))))),
+        h("div", { class: "grow" }, h("div", { class: "b" }, p.name), h("div", { class: "muted" }, [p.reg, p.cls, p.year].filter(Boolean).join("   ")))))),
       (q || v.cls) && !list.length ? h("div", { class: "muted" }, "No student found.") : null,
       rows.length && list.length > rows.length ? h("div", { class: "muted" }, `Showing the first ${rows.length} of ${list.length}. Type more of the name to narrow it down.`) : null));
 }
