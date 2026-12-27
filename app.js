@@ -159,14 +159,14 @@ function ensurePhotos() {
   if (photosOn || !S.me || !(S.me.role === "housemaster" || S.me.canParticulars || S.me.canRegistry)) return;
   photosOn = true;
   regs.push(onSnapshot(collection(db, "photos"), (s) => {
-    for (const ch of s.docChanges()) { if (ch.type === "removed") delete S.photos[ch.doc.id]; else S.photos[ch.doc.id] = ch.doc.data().d || ""; }
+    for (const ch of s.docChanges()) { if (ch.type === "removed") { delete S.photos[ch.doc.id]; delete S.photoReg[ch.doc.id]; } else { const dd = ch.doc.data(); S.photos[ch.doc.id] = dd.d || ""; S.photoReg[ch.doc.id] = dd.r || ""; } }
     clearTimeout(photosTimer); photosTimer = setTimeout(render, 250);
   }, () => {}));
 }
 const avatar = (id, w = 40) => (S.photos[id] ? h("img", { src: S.photos[id], alt: "", style: { width: w + "px", height: Math.round(w * 1.25) + "px", objectFit: "cover", borderRadius: "10px", flex: "none" } }) : null);
 function stopData() { forgetCode(); photosOn = false;
   regs.forEach((r) => r()); regs = [];
-  examOn = false; Object.assign(S, { photos: {}, me: null, classes: [], students: [], activities: [], users: [], dutyRules: C.DEFAULT_DUTY_RULES, dutyDays: {}, sportsEx: [], clinic: [], leaves: [], leaveRules: C.DEFAULT_LEAVE_RULES, competitions: [], compResults: [], particulars: {}, examHist: {}, academicYear: C.DEFAULT_ACADEMIC_YEAR, signature: null });
+  examOn = false; Object.assign(S, { photos: {}, photoReg: {}, me: null, classes: [], students: [], activities: [], users: [], dutyRules: C.DEFAULT_DUTY_RULES, dutyDays: {}, sportsEx: [], clinic: [], leaves: [], leaveRules: C.DEFAULT_LEAVE_RULES, competitions: [], compResults: [], particulars: {}, examHist: {}, academicYear: C.DEFAULT_ACADEMIC_YEAR, signature: null });
   liveStop();
 }
 // sessions for one date / one sheet
@@ -761,7 +761,7 @@ function examImportDialog() {
 }
 const tick = () => new Promise((r) => setTimeout(r, 30));
 function photoImportDialog() {
-  ensurePhotos();
+  ensurePhotos(); ensureExamListener();
   modal((close) => {
     const err = h("div", { class: "err" }), file = h("input", { type: "file", accept: ".json,application/json", style: "display:none", onchange: async () => {
       const f = file.files[0]; if (!f) return; err.textContent = "";
@@ -770,7 +770,13 @@ function photoImportDialog() {
         const data = JSON.parse(await f.text());
         if (!data || !Array.isArray(data.people)) throw new SyntaxError("not a photo pack");
         err.textContent = "Matching names, please wait..."; await tick();
-        const m = matchPeople(S.students.filter((s) => s.active), data.people);
+        const m = matchPeople(S.students, data.people);
+        m.none = m.none.filter((s) => s.active);
+        // past students who only exist in the exams database
+        const have = new Set(S.students.map((s) => s.id));
+        const old = examPeople().filter((p) => !have.has(p.key)).map((p) => ({ id: p.key, name: p.name, exam: true }));
+        const m2 = matchPeople(old, m.unusedPeople);
+        m.sure.push(...m2.sure); m.check.push(...m2.check); m.oldN = m2.sure.length + m2.check.length;
         close(); photoPreviewDialog(data, m);
       } catch (e) { err.className = "err"; err.textContent = e instanceof SyntaxError ? "That file could not be read. Choose the photo pack file you were given." : (e.message || "Could not read that file."); }
     } });
@@ -790,6 +796,7 @@ function photoPreviewDialog(data, m) {
           go2.textContent = `Saving ${i} of ${items.length}...`; await tick();
           const b = writeBatch(db);
           for (const it of items.slice(i, i + 100)) {
+            if (it.s.exam) { b.set(doc(db, "photos", it.s.id), { d: it.p.photo || "", r: it.p.regNo || "", updatedAt: serverTimestamp() }); continue; }
             if (it.p.regNo) b.update(doc(db, "students", it.s.id), { regNo: it.p.regNo });
             if (it.p.photo) b.set(doc(db, "photos", it.s.id), { d: it.p.photo, updatedAt: serverTimestamp() });
           }
@@ -799,7 +806,7 @@ function photoPreviewDialog(data, m) {
       } catch (e) { err.textContent = friendly(e); go2.disabled = false; go2.textContent = "Import"; }
     } }, "Import");
     return [h("h3", {}, "Photo pack preview"),
-      h("div", { class: "b" }, `${m.sure.length} students matched by name`),
+      h("div", { class: "b" }, `${m.sure.length} students matched by name${m.oldN ? ` (including past students found in the exams database)` : ""}`),
       h("div", { class: "muted" }, `${S.students.filter((s) => s.active).length} current students. ${m.none.length} have no photo in this pack (for example new students: add theirs later). ${data.people.length} people are in the pack; the rest are past students and are ignored.`),
       m.check.length ? [h("div", { class: "b" }, `${m.check.length} similar names: tick the ones that are the same person`),
         m.check.map((x) => h("div", { class: "row" }, thumb(x.p), h("div", { class: "grow" }, check(`${x.s.name}  =  ${x.p.name}  (${x.p.regNo || "no number"})`, pick.has(x.s.id), (on) => (on ? pick.add(x.s.id) : pick.delete(x.s.id))))))] : null,
@@ -875,7 +882,7 @@ const lastYear = (r) => { const e = r.entries[r.entries.length - 1]; return e ? 
 function examPeople() {
   const real = new Set(Object.keys(S.examHist).filter((k) => !k.startsWith("x_")).map((k) => examKey(S.examHist[k].name)));
   return Object.entries(S.examHist).filter(([k, r]) => r.entries.length && !(k.startsWith("x_") && real.has(examKey(r.name))))
-    .map(([k, r]) => { const st = stuById(k); return { key: k, name: st ? st.name : r.name, alt: r.name, reg: st ? st.regNo || "" : "", cls: lastCls(r), year: lastYear(r), active: st ? st.active : false }; });
+    .map(([k, r]) => { const st = stuById(k); return { key: k, name: st ? st.name : r.name, alt: r.name, reg: st ? st.regNo || "" : S.photoReg[k] || "", cls: lastCls(r), year: lastYear(r), active: st ? st.active : false }; });
 }
 function examHomeScreen(v) {
   ensureExamListener(); ensurePhotos();
@@ -904,7 +911,7 @@ function examStudentScreen(v) {
   ensureExamListener(); ensurePhotos();
   const rec = S.examHist[v.sid], from = v.from;
   if (!rec) return h("div", { class: "pad" }, h("div", { class: "err" }, "Student not found."), h("button", { onclick: () => go("eHome") }, "Back"));
-  const st = stuById(v.sid) || { id: v.sid, name: rec.name, cls: lastCls(rec) };
+  const st = stuById(v.sid) || { id: v.sid, name: rec.name, cls: lastCls(rec), regNo: S.photoReg[v.sid] || "" };
   return h("div", {}, appBar(st.name, st.cls || lastCls(rec) || clsName(st.classId), { back: () => go(from.name, from) }), h("div", { class: "pad" }, st.regNo || S.photos[st.id] ? h("div", { class: "card" }, h("div", { class: "row" }, avatar(st.id, 56), h("div", { class: "grow" }, h("div", { class: "b" }, st.name), h("div", { class: "muted" }, st.regNo ? "Reg. No. " + st.regNo : "")))) : null, examCard(st, v)));
 }
 
