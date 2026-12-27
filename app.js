@@ -1016,7 +1016,7 @@ function partFind(v) {
 function partForm(v) {
   const st = stuById(v.sid), from = v.from;
   if (!st) return h("div", { class: "pad" }, h("div", { class: "err" }, "Student not found."), h("button", { onclick: () => go("pHome") }, "Back"));
-  if (!v.f) { const rec = S.particulars[st.id]; v.f = { ...(rec ? rec.d : {}) }; if (!v.f.fullName) v.f.fullName = st.name; v.orig = JSON.stringify(v.f); }
+  if (!v.f) { const rec = S.particulars[st.id]; v.f = { ...(rec ? rec.d : {}) }; if (!v.f.fullName) v.f.fullName = st.name; if (!v.f.regNo && st.regNo) v.f.regNo = st.regNo; v.orig = JSON.stringify(v.f); }
   const f = v.f, dirty = () => JSON.stringify(v.f) !== v.orig;
   const leave = () => (v.after === "view" ? go("pView", { sid: st.id, from }) : go(from.name, from));
   const back = () => (dirty() ? leaveDialog("What you typed for this student has not been saved.", () => save(), leave) : leave());
@@ -1061,7 +1061,7 @@ function partView(v) {
   const st = stuById(v.sid), rec = S.particulars[v.sid], from = v.from;
   const back = () => go(from.name, from);
   if (!st || !rec) return h("div", {}, appBar("Student record", st ? st.name : "", { back }), h("div", { class: "pad" }, h("div", { class: "muted" }, "No record has been entered for this student yet.")));
-  const d = rec.d, cn = clsName(st.classId);
+  const d = { ...rec.d, regNo: rec.d.regNo || st.regNo || "" }, cn = clsName(st.classId);
   const when = rec.updatedAt ? `${rec.updatedAt.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : "";
   return h("div", {}, appBar("Student record", st.name, { back }),
     h("div", { class: "pad" },
