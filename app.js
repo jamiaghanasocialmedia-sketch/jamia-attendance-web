@@ -1160,47 +1160,45 @@ function reportsTab(v) {
 }
 function eom(ym) { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
 
-function setMarkFor(sess, id, code, inspection) {
-  const m = { ...(sess.marks || {}) }, base = sess.base === ST.A ? ST.A : null;
-  const isDefault = inspection ? code === ST.P : (code === ST.P && !base) || (code === ST.A && base === ST.A);
-  if (isDefault) delete m[id]; else m[id] = code;
-  return m;
-}
 function recordScreen(v) {
   const st = v.st; ensurePhotos();
   v.from ||= C.todayStr().slice(0, 8) + "01"; v.to ||= C.todayStr();
   const back = isReg() ? () => go("rReports") : v.back ? () => go(v.back.name, v.back) : () => go("home", { tab: "reports" });
   const load = async () => {
     v.loading = true; v.err = ""; render();
-    try { v.ss = await fetchSessions(v.from, v.to); v.rec = C.buildStudentRecord(st, v.ss, v.from, v.to); } catch (e) { v.err = friendly(e); }
+    try { v.ss = await fetchSessions(v.from, v.to); v.rec = C.buildStudentRecord(st, v.ss, v.from, v.to); v.flagIds = null; v.medits = {}; } catch (e) { v.err = friendly(e); }
     v.loading = false; render();
   };
   if (!v.auto) { v.auto = true; setTimeout(load, 0); }
   const r = v.rec;
-  const changeMark = (en) => {
-    const insp = C.isInspection(en.activity), noLate = C.isNoLate(en.activity);
-    const opts = insp ? [[ST.P, "Pass"], [ST.N, "Needs improvement"], [ST.D, "Duty"]]
-      : [[ST.P, "Present"], ...(noLate ? [] : [[ST.L, "Late"]]), [ST.A, "Absent"], [ST.D, "Duty"], [ST.S, "Permission"], [ST.V, "Leave"]];
-    modal((close) => {
-      const err = h("div", { class: "err" });
-      const pick = async (code) => {
-        err.textContent = "Saving...";
-        try {
-          const marks = setMarkFor(en.sess, st.id, code, insp);
-          const twin = await twinUpdate({ ...en.sess, marks: en.sess.marks || {} }, marks);
-          await commitWithProof(v.code, (b) => {
-            b.update(doc(db, "sessions", en.sid), { marks, correctedAt: serverTimestamp(), correctedBy: S.me.name });
-            if (twin) b.update(doc(db, "sessions", twin.id), { marks: twin.marks, correctedAt: serverTimestamp(), correctedBy: S.me.name });
-          });
-          close(); toast(twin ? `Changed. ${twin.name} was updated too (prayed together).` : "Changed."); load();
-        } catch (e) { if (String(e.code).includes("permission-denied")) { forgetCode(); v.unlocked = false; v.code = ""; err.textContent = "Rejected: wrong or expired admin code. Unlock again."; } else err.textContent = friendly(e); }
-      };
-      return [h("h3", {}, en.name), h("div", { class: "muted" }, `${C.pretty(en.date)}   |   now: ${en.label}`),
-        opts.map(([code, label]) => h("button", { class: code === en.code || (code === ST.P && en.code == null) ? "" : "o", style: { width: "100%", marginBottom: "6px" }, onclick: () => pick(code) }, label)),
-        err, h("div", { class: "row" }, h("button", { class: "o", onclick: close }, "Cancel"))];
-    });
+  // Tap an entry to cycle it (Present, Late, Absent, Duty ...) like on a sheet. Changes are saved together with the Save button.
+  v.medits ??= {};
+  const curVal = (en) => (en.sid in v.medits ? v.medits[en.sid] : (en.sess.marks || {})[st.id] ?? null);
+  const cycle = (en) => {
+    const insp = C.isInspection(en.activity), absentBase = en.sess.base === ST.A, noLate = C.isNoLate(en.activity);
+    let nx = C.nextStatusHm(curVal(en), insp, absentBase, noLate, en.activity.id === C.SPORTS_ID);
+    // "Leave" and "Permission" entries are not cycled here; Present is the default (nothing stored)
+    v.medits[en.sid] = nx; render();
   };
-  const flagged = r ? r.entries.filter((e) => (e.code === ST.A || e.code === ST.L || e.code === ST.N) && !(e.activity.multi && false)) : [];
+  const changed = () => Object.keys(v.medits).filter((k) => { const en = r && r.entries.find((e) => e.sid === k); return en && (v.medits[k] ?? null) !== ((en.sess.marks || {})[st.id] ?? null); });
+  const saveAll = async () => {
+    v.saving = true; v.err = ""; render();
+    try {
+      const ids = changed(), ops = [], edited = new Set(ids);
+      for (const k of ids) {
+        const en = r.entries.find((e) => e.sid === k), marks = { ...(en.sess.marks || {}) };
+        if (v.medits[k] == null) delete marks[st.id]; else marks[st.id] = v.medits[k];
+        const twin = await twinUpdate({ ...en.sess, marks: en.sess.marks || {} }, marks);
+        ops.push({ id: k, marks }); if (twin && !edited.has(twin.id)) ops.push({ id: twin.id, marks: twin.marks });
+      }
+      await commitWithProof(v.code, (b) => { for (const o of ops) b.update(doc(db, "sessions", o.id), { marks: o.marks, correctedAt: serverTimestamp(), correctedBy: S.me.name }); });
+      v.medits = {}; toast(`Saved ${ids.length} change(s).`); v.saving = false; await load(); return;
+    } catch (e) { if (String(e.code).includes("permission-denied")) { forgetCode(); v.unlocked = false; v.code = ""; v.err = "Rejected: wrong or expired admin code. Unlock again."; } else v.err = friendly(e); }
+    v.saving = false; render();
+  };
+  if (r && !v.flagIds) v.flagIds = new Set(r.entries.filter((e) => e.code === ST.A || e.code === ST.L || e.code === ST.N).map((e) => e.sid));
+  const flagged = r ? r.entries.filter((e) => v.flagIds && v.flagIds.has(e.sid)) : [];
+  const nChanged = r ? changed().length : 0;
   return h("div", {}, appBar(st.name, clsName(st.classId), { back }), h("div", { class: "pad" },
     h("div", { class: "card" }, h("div", { class: "row" }, avatar(st.id, 56), h("div", { class: "grow" }, h("div", { class: "b" }, st.name), h("div", { class: "muted" }, [st.regNo && "Reg. No. " + st.regNo, st.country].filter(Boolean).join("   |   "))))),
     h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; render(); }), h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; render(); }),
@@ -1214,10 +1212,12 @@ function recordScreen(v) {
       h("div", { class: "muted" }, `Leave: ${r.leaves.length} time(s), ${r.leaves.reduce((a, l) => a + C.leaveDaysIn(l, r.from, r.to), 0)} day(s) away.`)),
       h("button", { onclick: () => savePdf(studentPdf({ ...r, photo: S.photos[st.id] || "" }), `record_${st.name.replace(/[^A-Za-z0-9]+/g, "_")}_${v.from}_to_${v.to}.pdf`) }, "Export PDF"),
       h("div", { class: "card" }, h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "b" }, `Absences and lates (${flagged.length})`),
-          h("div", { class: "muted" }, v.unlocked ? "Unlocked: tap an entry to change it to Present, Duty, Permission and so on." : "Locked. Enter the admin code to change entries.")),
-        h("button", { class: v.unlocked ? "o" : "", onclick: () => (v.unlocked ? (v.unlocked = false, v.code = "", render()) : askAdminCode((code) => { v.code = code; v.unlocked = true; render(); })) }, v.unlocked ? "Lock" : "Unlock (admin code)")),
-        flagged.length ? flagged.map((en) => h("div", { class: "row" + (v.unlocked ? " tap" : ""), style: { padding: "6px 0", borderTop: "1px solid var(--line, #0001)" }, onclick: v.unlocked ? () => changeMark(en) : null },
-          h("div", { class: "grow" }, h("div", { class: "b" }, en.name), h("div", { class: "muted" }, C.pretty(en.date))), pill(en.code, en.label))) : h("div", { class: "muted" }, "None in this period."))] : null));
+          h("div", { class: "muted" }, v.unlocked ? "Unlocked: tap an entry to change it (Late, Absent, Duty, Present...), then press Save." : "Locked. Enter the admin code to change entries.")),
+        h("button", { class: v.unlocked ? "o" : "", onclick: () => (v.unlocked ? (v.unlocked = false, v.code = "", v.medits = {}, render()) : askAdminCode((code) => { v.code = code; v.unlocked = true; render(); })) }, v.unlocked ? "Lock" : "Unlock (admin code)")),
+        v.unlocked && nChanged ? h("div", { class: "row", style: { margin: "6px 0" } }, h("button", { disabled: v.saving, onclick: saveAll }, v.saving ? "Saving..." : `Save ${nChanged} change(s)`), h("button", { class: "o", disabled: v.saving, onclick: () => { v.medits = {}; render(); } }, "Undo")) : null,
+        flagged.length ? flagged.map((en) => { const val = curVal(en), insp = C.isInspection(en.activity), code = C.shownCode(val, en.sess.base === ST.A), edited = en.sid in v.medits && (v.medits[en.sid] ?? null) !== ((en.sess.marks || {})[st.id] ?? null);
+          return h("div", { class: "row" + (v.unlocked ? " tap" : ""), style: { padding: "6px 0", borderTop: "1px solid var(--line, #0001)", background: edited ? "var(--light)" : "none" }, onclick: v.unlocked && !v.saving ? () => cycle(en) : null },
+            h("div", { class: "grow" }, h("div", { class: "b" }, en.name), h("div", { class: "muted" }, C.pretty(en.date) + (edited ? "   (changed, not saved yet)" : ""))), pill(code, C.statusLabel(code, insp))); }) : h("div", { class: "muted" }, "None in this period."))] : null));
 }
 
 // ---------- More ----------
