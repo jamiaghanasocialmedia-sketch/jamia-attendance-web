@@ -1081,36 +1081,59 @@ function download(name, blob) {
 function savePdf(doc, name) { download(name, doc.output("blob")); }
 
 function reportsTab(v) {
-  v.from ||= C.todayStr().slice(0, 8) + "01"; v.to ||= C.todayStr(); v.filter ||= "all"; v.cid ??= null;
+  v.from ||= C.todayStr().slice(0, 8) + "01"; v.to ||= C.todayStr(); v.filter ||= "all"; v.cid ??= null; v.mode ||= "student"; v.excl ??= new Set();
   const groups = [...new Set(S.activities.map((a) => a.group))];
   const idsFor = (k) => (k === "all" ? S.activities.map((a) => a.id) : k.startsWith("g:") ? S.activities.filter((a) => a.group === k.slice(2)).map((a) => a.id) : [k.slice(2)]);
   const labelFor = (k) => (k === "all" ? "Everything" : k.startsWith("g:") ? k.slice(2) : (S.activities.find((a) => a.id === k.slice(2)) || {}).name || k);
-  const subtitle = `${v.from} to ${v.to}  |  ${v.cid ? clsName(v.cid) : "All classes"}  |  ${labelFor(v.filter)}`;
+  const subtitle = `${v.from} to ${v.to}  |  ${v.cid ? clsName(v.cid) : "All classes"}  |  ${labelFor(v.filter)}` + (v.excl.size ? `  |  ${v.excl.size} day(s) left out` : "");
+  const recompute = () => { const ss = (v.ss || []).filter((x) => !v.excl.has(x.date) && (!v.cid || x.classId === v.cid)); v.sheetCount = ss.length; v.rows = C.buildReport(ss, v.cid, idsFor(v.filter)); };
   const rows = v.rows, ranks = rows ? C.classRanks(rows) : [];
   const run = async (fn) => { v.loading = true; v.err = ""; render(); try { await fn(); } catch (e) { v.err = friendly(e); } v.loading = false; render(); };
   v.rq ??= "";
   const rq = v.rq.trim().toLowerCase(); ensurePhotos();
   const found = rq ? S.students.filter((s) => studentMatches(s, rq)).sort((a, b) => (b.active - a.active) || a.name.toLowerCase().localeCompare(b.name.toLowerCase())).slice(0, 15) : [];
-  return h("div", { class: "pad" },
+  const studentPart = [
     input("rq", { placeholder: "Search a student's report by name or registration no.", value: v.rq, oninput: (e) => { v.rq = e.target.value; render(); } }),
     rq ? (found.length ? found.map((s) => h("div", { class: "card tap", onclick: () => go("record", { st: s, back: v }) }, h("div", { class: "row" },
       avatar(s.id, 36), h("div", { class: "grow" }, h("div", { class: "b" }, s.name), h("div", { class: "muted" }, [clsName(s.classId), s.regNo].filter(Boolean).join(" - ") + (s.active ? "" : "   [archived]"))),
-      h("button", { class: "o" }, "Open report")))) : h("div", { class: "muted" }, "No student with that name.")) : null,
-    h("div", { class: "row drow" }, h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; render(); })),
-    h("div", { class: "row drow" }, h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; render(); })),
+      h("button", { class: "o" }, "Open report")))) : h("div", { class: "muted" }, "No student with that name.")) : h("div", { class: "muted" }, "Type a name or registration number. You get his summary, and can correct his absences there with the admin code."),
+  ];
+  // ---- month picker ----
+  const MN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const ym = v.from.slice(0, 7), isMonth = v.from.slice(8) === "01" && v.to === eom(ym);
+  const shiftMonth = (n) => { const [y, m] = ym.split("-").map(Number), d = new Date(Date.UTC(y, m - 1 + n, 1)), k = d.toISOString().slice(0, 7); v.from = k + "-01"; v.to = eom(k); v.ss = null; v.rows = null; v.excl = new Set(); render(); };
+  const days = (() => { const out = []; if (!v.ss || v.from > v.to) return out; let d = new Date(v.from + "T00:00:00Z"); const end = new Date(v.to + "T00:00:00Z"); while (d <= end && out.length < 70) { out.push(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 86400000); } return out; })();
+  const perDay = {}; for (const x of v.ss || []) if (!v.cid || x.classId === v.cid) perDay[x.date] = (perDay[x.date] || 0) + 1;
+  const toggleDays = (list, off) => { for (const d of list) (off ? v.excl.add(d) : v.excl.delete(d)); recompute(); render(); };
+  const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], wdOf = (d) => (new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7;
+  const calendar = days.length && days.length <= 70 ? h("div", { class: "card" },
+    h("div", { class: "b" }, "Days included in this report"),
+    h("div", { class: "muted" }, "Tap a day to leave it out (or put it back). Tap a weekday name to leave out every one of them. The number is how many sheets were taken that day."),
+    h("div", { style: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "4px", marginTop: "8px" } },
+      WD.map((w, i) => { const col = days.filter((d) => wdOf(d) === i), allOff = col.length && col.every((d) => v.excl.has(d)); return h("button", { class: "o", style: { padding: "4px 0", fontSize: "12px" }, onclick: () => toggleDays(col, !allOff) }, w); }),
+      Array.from({ length: wdOf(days[0]) }, () => h("div", {})),
+      days.map((d) => { const off = v.excl.has(d), n = perDay[d] || 0; return h("button", { class: off ? "o" : "", style: { padding: "6px 0", fontSize: "13px", lineHeight: "1.15", opacity: off ? 0.45 : n ? 1 : 0.7, textDecoration: off ? "line-through" : "none" }, onclick: () => toggleDays([d], !off) }, d.slice(8), h("div", { style: { fontSize: "10px", fontWeight: "400" } }, n || "-")); })),
+    h("div", { class: "row wrap", style: { marginTop: "8px" } }, h("button", { class: "o", onclick: () => toggleDays(days, false) }, "Include all days"), h("button", { class: "o", onclick: () => toggleDays(days.filter((d) => !perDay[d]), true) }, "Leave out days with no sheets"),
+      h("div", { class: "muted" }, `${days.length - v.excl.size} of ${days.length} days included`))) : null;
+  const schoolPart = [
+    h("div", { class: "row", style: { justifyContent: "center", gap: "10px" } }, h("button", { class: "o", onclick: () => shiftMonth(-1) }, "<"),
+      h("div", { class: "b", style: { minWidth: "150px", textAlign: "center" } }, isMonth ? `${MN[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}` : "Custom dates"), h("button", { class: "o", onclick: () => shiftMonth(1) }, ">")),
+    h("div", { class: "row drow" }, h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; v.ss = null; v.rows = null; v.excl = new Set(); render(); })),
+    h("div", { class: "row drow" }, h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; v.ss = null; v.rows = null; v.excl = new Set(); render(); })),
     h("button", { class: "o", onclick: () => { v.openClass = !v.openClass; render(); } }, `Class: ${v.cid ? clsName(v.cid) : "All classes"}   ${v.openClass ? "\u25B4" : "\u25BE"}`),
-    v.openClass ? chips([[null, "All classes"], ...S.classes.map((c) => [c.id, c.name])], v.cid, (id) => { v.cid = id; v.rows = null; v.openClass = false; render(); }) : null,
+    v.openClass ? chips([[null, "All classes"], ...S.classes.map((c) => [c.id, c.name])], v.cid, (id) => { v.cid = id; v.openClass = false; if (v.ss) recompute(); else v.rows = null; render(); }) : null,
     h("button", { class: "o", onclick: () => { v.openAct = !v.openAct; render(); } }, `Activity: ${labelFor(v.filter)}   ${v.openAct ? "\u25B4" : "\u25BE"}`),
-    v.openAct ? [chips([["all", "Everything"], ...groups.map((g) => ["g:" + g, g])], v.filter, (k) => { v.filter = k; v.openAct = false; render(); }),
-      chips(S.activities.map((a) => ["a:" + a.id, a.name]), v.filter, (k) => { v.filter = k; v.openAct = false; render(); })] : null,
-    h("button", { disabled: v.loading, onclick: () => run(async () => { const ss = await fetchSessions(v.from, v.to); v.sheetCount = ss.filter((s) => !v.cid || s.classId === v.cid).length; v.rows = C.buildReport(ss, v.cid, idsFor(v.filter)); }) }, v.loading ? "Working..." : "Make report"),
+    v.openAct ? [chips([["all", "Everything"], ...groups.map((g) => ["g:" + g, g])], v.filter, (k) => { v.filter = k; v.openAct = false; if (v.ss) recompute(); render(); }),
+      chips(S.activities.map((a) => ["a:" + a.id, a.name]), v.filter, (k) => { v.filter = k; v.openAct = false; if (v.ss) recompute(); render(); })] : null,
+    h("button", { disabled: v.loading, onclick: () => run(async () => { v.ss = await fetchSessions(v.from, v.to); v.excl = new Set(); recompute(); }) }, v.loading ? "Working..." : "Make report"),
     v.cid ? h("button", { class: "o", disabled: v.loading, onclick: () => run(async () => {
-      const ss = await fetchSessions(v.from, v.to), recs = [];
+      const ss = (await fetchSessions(v.from, v.to)).filter((x) => !v.excl.has(x.date)), recs = [];
       const pupils = S.students.filter((s) => s.classId === v.cid && s.active).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
       for (const st of pupils) recs.push(C.buildStudentRecord(st, ss, v.from, v.to));
       savePdf(classPdf(recs.map((x) => ({ ...x, photo: S.photos[x.student.id] || "" }))), `records_${clsName(v.cid).replace(/[^A-Za-z0-9]+/g, "_")}_${v.from}_to_${v.to}.pdf`);
     }) }, v.loading ? "Working..." : "All student records of this class (1 page each)") : null,
     v.err ? h("div", { class: "err" }, v.err) : null,
+    calendar,
     rows ? [
       h("div", { class: "b" }, `${rows.length} students from ${v.sheetCount} sheets`),
       h("div", { class: "muted" }, "Present = 1, Late = 0.5, Absent = 0. Big % = combined: Salat 30 + Jamia activities 30 + Sports 20 + Cleanliness 20."),
@@ -1131,22 +1154,57 @@ function reportsTab(v) {
           h("div", { class: "grow" }, h("div", { class: "b" }, r.student.name + (r.student.active ? "" : " [archived]")),
             h("div", { class: "muted" }, `Salat ${C.fmtPct(r.parts.salat)}  |  Other ${C.fmtPct(r.parts.other)}  |  Sports ${C.fmtPct(r.parts.sports)}  |  Clean ${C.fmtPct(r.parts.clean)}` + (r.excused ? `  |  ${r.excused} excused` : ""))),
           h("div", { class: "big", style: { fontSize: "20px" } }, C.fmtPct(r.pct))))]),
-    ] : null);
+    ] : null,
+  ];
+  return h("div", { class: "pad" }, chips([["student", "Student lookup"], ["school", "Whole-school report"]], v.mode, (m) => { v.mode = m; render(); }), v.mode === "school" ? schoolPart : studentPart);
 }
+function eom(ym) { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
 
+function setMarkFor(sess, id, code, inspection) {
+  const m = { ...(sess.marks || {}) }, base = sess.base === ST.A ? ST.A : null;
+  const isDefault = inspection ? code === ST.P : (code === ST.P && !base) || (code === ST.A && base === ST.A);
+  if (isDefault) delete m[id]; else m[id] = code;
+  return m;
+}
 function recordScreen(v) {
   const st = v.st; ensurePhotos();
   v.from ||= C.todayStr().slice(0, 8) + "01"; v.to ||= C.todayStr();
-  const back = isReg() ? () => go("rReports") : () => go("home", { tab: "students" });
+  const back = isReg() ? () => go("rReports") : v.back ? () => go(v.back.name, v.back) : () => go("home", { tab: "reports" });
+  const load = async () => {
+    v.loading = true; v.err = ""; render();
+    try { v.ss = await fetchSessions(v.from, v.to); v.rec = C.buildStudentRecord(st, v.ss, v.from, v.to); } catch (e) { v.err = friendly(e); }
+    v.loading = false; render();
+  };
+  if (!v.auto) { v.auto = true; setTimeout(load, 0); }
   const r = v.rec;
+  const changeMark = (en) => {
+    const insp = C.isInspection(en.activity), noLate = C.isNoLate(en.activity);
+    const opts = insp ? [[ST.P, "Pass"], [ST.N, "Needs improvement"], [ST.D, "Duty"]]
+      : [[ST.P, "Present"], ...(noLate ? [] : [[ST.L, "Late"]]), [ST.A, "Absent"], [ST.D, "Duty"], [ST.S, "Permission"], [ST.V, "Leave"]];
+    modal((close) => {
+      const err = h("div", { class: "err" });
+      const pick = async (code) => {
+        err.textContent = "Saving...";
+        try {
+          const marks = setMarkFor(en.sess, st.id, code, insp);
+          const twin = await twinUpdate({ ...en.sess, marks: en.sess.marks || {} }, marks);
+          await commitWithProof(v.code, (b) => {
+            b.update(doc(db, "sessions", en.sid), { marks, correctedAt: serverTimestamp(), correctedBy: S.me.name });
+            if (twin) b.update(doc(db, "sessions", twin.id), { marks: twin.marks, correctedAt: serverTimestamp(), correctedBy: S.me.name });
+          });
+          close(); toast(twin ? `Changed. ${twin.name} was updated too (prayed together).` : "Changed."); load();
+        } catch (e) { if (String(e.code).includes("permission-denied")) { forgetCode(); v.unlocked = false; v.code = ""; err.textContent = "Rejected: wrong or expired admin code. Unlock again."; } else err.textContent = friendly(e); }
+      };
+      return [h("h3", {}, en.name), h("div", { class: "muted" }, `${C.pretty(en.date)}   |   now: ${en.label}`),
+        opts.map(([code, label]) => h("button", { class: code === en.code || (code === ST.P && en.code == null) ? "" : "o", style: { width: "100%", marginBottom: "6px" }, onclick: () => pick(code) }, label)),
+        err, h("div", { class: "row" }, h("button", { class: "o", onclick: close }, "Cancel"))];
+    });
+  };
+  const flagged = r ? r.entries.filter((e) => (e.code === ST.A || e.code === ST.L || e.code === ST.N) && !(e.activity.multi && false)) : [];
   return h("div", {}, appBar(st.name, clsName(st.classId), { back }), h("div", { class: "pad" },
-    S.photos[st.id] || st.regNo ? h("div", { class: "card" }, h("div", { class: "row" }, avatar(st.id, 56), h("div", { class: "grow" }, h("div", { class: "b" }, st.name), h("div", { class: "muted" }, [st.regNo && "Reg. No. " + st.regNo, st.country].filter(Boolean).join("   |   "))))) : null,
+    h("div", { class: "card" }, h("div", { class: "row" }, avatar(st.id, 56), h("div", { class: "grow" }, h("div", { class: "b" }, st.name), h("div", { class: "muted" }, [st.regNo && "Reg. No. " + st.regNo, st.country].filter(Boolean).join("   |   "))))),
     h("div", { class: "b" }, "From"), dateRow(v.from, (d) => { v.from = d; render(); }), h("div", { class: "b" }, "To"), dateRow(v.to, (d) => { v.to = d; render(); }),
-    h("button", { disabled: v.loading, onclick: async () => {
-      v.loading = true; v.err = ""; render();
-      try { v.rec = C.buildStudentRecord(st, await fetchSessions(v.from, v.to), v.from, v.to); } catch (e) { v.err = friendly(e); }
-      v.loading = false; render();
-    } }, v.loading ? "Working..." : "Make record"),
+    h("button", { disabled: v.loading, onclick: load }, v.loading ? "Working..." : "Make record"),
     v.err ? h("div", { class: "err" }, v.err) : null,
     r ? [h("div", { class: "card" }, h("div", { class: "muted" }, "Combined percentage"), h("div", { class: "big" }, C.fmtPct(r.combined)),
       h("div", { class: "b" }, r.rank != null ? `Rank in class: #${r.rank} of ${r.classSize}` : "Nothing recorded in this period."),
@@ -1154,7 +1212,12 @@ function recordScreen(v) {
       h("div", { class: "muted" }, `${r.entries.length} sheets in this period.`),
       h("div", { class: "muted" }, `Sick: ${r.sick.length} time(s), ${r.sick.filter((x) => x.place === "hospital").length} hospital visit(s).`),
       h("div", { class: "muted" }, `Leave: ${r.leaves.length} time(s), ${r.leaves.reduce((a, l) => a + C.leaveDaysIn(l, r.from, r.to), 0)} day(s) away.`)),
-      h("button", { onclick: () => savePdf(studentPdf({ ...r, photo: S.photos[st.id] || "" }), `record_${st.name.replace(/[^A-Za-z0-9]+/g, "_")}_${v.from}_to_${v.to}.pdf`) }, "Export PDF")] : null));
+      h("button", { onclick: () => savePdf(studentPdf({ ...r, photo: S.photos[st.id] || "" }), `record_${st.name.replace(/[^A-Za-z0-9]+/g, "_")}_${v.from}_to_${v.to}.pdf`) }, "Export PDF"),
+      h("div", { class: "card" }, h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { class: "b" }, `Absences and lates (${flagged.length})`),
+          h("div", { class: "muted" }, v.unlocked ? "Unlocked: tap an entry to change it to Present, Duty, Permission and so on." : "Locked. Enter the admin code to change entries.")),
+        h("button", { class: v.unlocked ? "o" : "", onclick: () => (v.unlocked ? (v.unlocked = false, v.code = "", render()) : askAdminCode((code) => { v.code = code; v.unlocked = true; render(); })) }, v.unlocked ? "Lock" : "Unlock (admin code)")),
+        flagged.length ? flagged.map((en) => h("div", { class: "row" + (v.unlocked ? " tap" : ""), style: { padding: "6px 0", borderTop: "1px solid var(--line, #0001)" }, onclick: v.unlocked ? () => changeMark(en) : null },
+          h("div", { class: "grow" }, h("div", { class: "b" }, en.name), h("div", { class: "muted" }, C.pretty(en.date))), pill(en.code, en.label))) : h("div", { class: "muted" }, "None in this period."))] : null));
 }
 
 // ---------- More ----------

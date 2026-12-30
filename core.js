@@ -276,7 +276,7 @@ function buildStudentRecordOne(st, sessions, from, to, duty) {
     else if (shown === ST.L) { c.late++; pc[1]++; }
     else if (shown === ST.A) { c.absent++; pc[2]++; }
     else { c.present++; pc[0]++; }
-    entries.push({ date: s.date, activity: act, code: shown, label: statusLabel(shown, isInspection(act)), deviceLocal: s.deviceLocal || "", takerName: s.takerName,
+    entries.push({ sid: s.id, sess: s, date: s.date, activity: act, code: shown, label: statusLabel(shown, isInspection(act)), deviceLocal: s.deviceLocal || "", takerName: s.takerName,
       name: act.name + (act.multi ? ` #${s.n > 0 ? s.n : 1}` + (s.title ? ` ${s.title}` : "") : "") });
   }
   entries.sort((a, b) => a.date.localeCompare(b.date) || a.activity.order - b.activity.order);
