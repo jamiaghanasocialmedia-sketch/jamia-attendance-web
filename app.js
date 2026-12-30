@@ -1100,19 +1100,19 @@ function reportsTab(v) {
   ];
   // ---- month picker ----
   const MN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const ym = v.from.slice(0, 7), isMonth = v.from.slice(8) === "01" && v.to === eom(ym);
+  const ym = v.from.slice(0, 7), isMonth = v.from.slice(8) === "01" && v.to.slice(0, 7) === ym;
   const shiftMonth = (n) => { const [y, m] = ym.split("-").map(Number), d = new Date(Date.UTC(y, m - 1 + n, 1)), k = d.toISOString().slice(0, 7); v.from = k + "-01"; v.to = eom(k); v.ss = null; v.rows = null; v.excl = new Set(); render(); };
-  const days = (() => { const out = []; if (!v.ss || v.from > v.to) return out; let d = new Date(v.from + "T00:00:00Z"); const end = new Date(v.to + "T00:00:00Z"); while (d <= end && out.length < 70) { out.push(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 86400000); } return out; })();
+  const days = (() => { const out = []; if (v.from > v.to) return out; let d = new Date(v.from + "T00:00:00Z"); const end = new Date(v.to + "T00:00:00Z"); while (d <= end && out.length < 70) { out.push(d.toISOString().slice(0, 10)); d = new Date(d.getTime() + 86400000); } return out; })();
   const perDay = {}; for (const x of v.ss || []) if (!v.cid || x.classId === v.cid) perDay[x.date] = (perDay[x.date] || 0) + 1;
   const toggleDays = (list, off) => { for (const d of list) (off ? v.excl.add(d) : v.excl.delete(d)); recompute(); render(); };
   const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], wdOf = (d) => (new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7;
   const calendar = days.length && days.length <= 70 ? h("div", { class: "card" },
     h("div", { class: "b" }, "Days included in this report"),
-    h("div", { class: "muted" }, "Tap a day to leave it out (or put it back). Tap a weekday name to leave out every one of them. The number is how many sheets were taken that day."),
+    h("div", { class: "muted" }, "Tap a day to leave it out (or put it back), for example 20 to 25. Tap a weekday name to leave out every one of them. After making the report, the number under each day is how many sheets were taken."),
     h("div", { style: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "4px", marginTop: "8px" } },
       WD.map((w, i) => { const col = days.filter((d) => wdOf(d) === i), allOff = col.length && col.every((d) => v.excl.has(d)); return h("button", { class: "o", style: { padding: "4px 0", fontSize: "12px" }, onclick: () => toggleDays(col, !allOff) }, w); }),
       Array.from({ length: wdOf(days[0]) }, () => h("div", {})),
-      days.map((d) => { const off = v.excl.has(d), n = perDay[d] || 0; return h("button", { class: off ? "o" : "", style: { padding: "6px 0", fontSize: "13px", lineHeight: "1.15", opacity: off ? 0.45 : n ? 1 : 0.7, textDecoration: off ? "line-through" : "none" }, onclick: () => toggleDays([d], !off) }, d.slice(8), h("div", { style: { fontSize: "10px", fontWeight: "400" } }, n || "-")); })),
+      days.map((d) => { const off = v.excl.has(d), n = perDay[d] || 0; return h("button", { class: off ? "o" : "", style: { padding: "6px 0", fontSize: "13px", lineHeight: "1.15", opacity: off ? 0.45 : n ? 1 : 0.7, textDecoration: off ? "line-through" : "none" }, onclick: () => toggleDays([d], !off) }, d.slice(8), h("div", { style: { fontSize: "10px", fontWeight: "400" } }, v.ss ? (n || "-") : "")); })),
     h("div", { class: "row wrap", style: { marginTop: "8px" } }, h("button", { class: "o", onclick: () => toggleDays(days, false) }, "Include all days"), h("button", { class: "o", onclick: () => toggleDays(days.filter((d) => !perDay[d]), true) }, "Leave out days with no sheets"),
       h("div", { class: "muted" }, `${days.length - v.excl.size} of ${days.length} days included`))) : null;
   const schoolPart = [
@@ -1125,7 +1125,7 @@ function reportsTab(v) {
     h("button", { class: "o", onclick: () => { v.openAct = !v.openAct; render(); } }, `Activity: ${labelFor(v.filter)}   ${v.openAct ? "\u25B4" : "\u25BE"}`),
     v.openAct ? [chips([["all", "Everything"], ...groups.map((g) => ["g:" + g, g])], v.filter, (k) => { v.filter = k; v.openAct = false; if (v.ss) recompute(); render(); }),
       chips(S.activities.map((a) => ["a:" + a.id, a.name]), v.filter, (k) => { v.filter = k; v.openAct = false; if (v.ss) recompute(); render(); })] : null,
-    h("button", { disabled: v.loading, onclick: () => run(async () => { v.ss = await fetchSessions(v.from, v.to); v.excl = new Set(); recompute(); }) }, v.loading ? "Working..." : "Make report"),
+    h("button", { disabled: v.loading, onclick: () => run(async () => { v.ss = await fetchSessions(v.from, v.to); recompute(); }) }, v.loading ? "Working..." : "Make report"),
     v.cid ? h("button", { class: "o", disabled: v.loading, onclick: () => run(async () => {
       const ss = (await fetchSessions(v.from, v.to)).filter((x) => !v.excl.has(x.date)), recs = [];
       const pupils = S.students.filter((s) => s.classId === v.cid && s.active).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
@@ -1156,7 +1156,7 @@ function reportsTab(v) {
           h("div", { class: "big", style: { fontSize: "20px" } }, C.fmtPct(r.pct))))]),
     ] : null,
   ];
-  return h("div", { class: "pad" }, chips([["student", "Student lookup"], ["school", "Whole-school report"]], v.mode, (m) => { v.mode = m; render(); }), v.mode === "school" ? schoolPart : studentPart);
+  return h("div", { class: "pad" }, chips([["student", "Student lookup"], ["school", "Whole-school report"]], v.mode, (m) => { v.mode = m; if (m === "school" && !(v.from.slice(8) === "01" && v.to.slice(0, 7) === v.from.slice(0, 7))) { v.from = v.from.slice(0, 7) + "-01"; v.to = eom(v.from.slice(0, 7)); v.ss = null; v.rows = null; v.excl = new Set(); } render(); }), v.mode === "school" ? schoolPart : studentPart);
 }
 function eom(ym) { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
 
