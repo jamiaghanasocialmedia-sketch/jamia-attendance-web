@@ -116,8 +116,7 @@ export const placeOf = (r, id) => (r.p1.includes(id) ? 1 : r.p2.includes(id) ? 2
 export function leaveCovers(date, studentId, activityId) {
   for (const l of S.leaves) {
     if (l.studentId !== studentId || date < l.from || date > l.to) continue;
-    // Sick leave never excuses attendance; it is only recorded for the reports.
-    if (l.reason === LEAVE_SICK) continue;
+    // Off-campus sick leave excuses every activity, like personal leave. (Clinic sick records never excuse.)
     if (l.reason === LEAVE_TARBIYYAT) { if (TARBIYYAT_ACTIVITIES.includes(activityId)) return true; continue; }
     if (l.reason !== LEAVE_LAST_SATURDAY) return true;
     let set;
