@@ -936,6 +936,7 @@ function partHomeScreen() {
       box("Enter Record", "Search a student, fill in the form and save.", () => go("pFind", { mode: "enter" })),
       box("View Record", "Search a student, open the record and export it as PDF.", () => go("pFind", { mode: "view" })),
       isReg() ? null : box("Import Records", "Load records typed in the offline entry app (a .json file).", partImportDialog),
+      isReg() ? null : box("Import student emails", "Load a class's email list from Excel (a Name column and an Email column). Students are matched by name and you check the preview first. Their monthly attendance record is e-mailed to these addresses.", emailImportDialog),
       h("div", { class: "muted" }, `${filled} of ${total} students have a record.`)));
 }
 const PART_KEYS = new Set(SECTIONS.flatMap((s) => s.fields.map((f) => f.k)));
@@ -955,6 +956,30 @@ function partImportDialog() {
       } catch (e) { err.className = "err"; err.textContent = e instanceof SyntaxError ? "That file could not be read." : (e.message || "Could not read that file."); }
     } });
     return [h("h3", {}, "Import records"), h("div", { class: "muted" }, "Choose the file exported from the offline particulars app. You will see a preview before anything is saved. Fields already filled in are kept unless the file has a new answer for them."), file, err,
+      h("div", { class: "row" }, h("button", { class: "o", onclick: close }, "Cancel"), h("div", { class: "grow" }), h("button", { onclick: () => file.click() }, "Choose file"))];
+  });
+}
+function emailImportDialog() {
+  modal((close) => {
+    const err = h("div", { class: "err" }), file = h("input", { type: "file", accept: ".xlsx,.xls,.csv", style: "display:none", onchange: async () => {
+      const f = file.files[0]; if (!f) return; err.className = "err"; err.textContent = "";
+      try {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: "array" }), recs = [], seen = new Set();
+        for (const ws of Object.values(wb.Sheets)) for (const row of XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" })) {
+          const cells = row.map((c) => String(c ?? "").trim()), em = cells.find((c) => /\S+@\S+\.\S+/.test(c));
+          if (!em) continue;
+          const name = cells.find((c) => c && c !== em && !/@/.test(c)); if (!name) continue;
+          const email = em.toLowerCase().split(/[\s,;]+/).filter((x) => /^[^@]+@[^@]+\.[^@]+$/.test(x)).join(", ");
+          if (email && !seen.has(name + email)) { seen.add(name + email); recs.push({ name, d: { email } }); }
+        }
+        if (!recs.length) throw new Error("No names with email addresses were found in that file.");
+        err.className = "muted"; err.textContent = "Matching names, please wait..."; await tick();
+        const names = {}; recs.forEach((r, i) => (names[i] = r.name));
+        const m = matchStudents(S.students.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name })), names);
+        close(); partImportPreview(recs, m);
+      } catch (e) { err.className = "err"; err.textContent = e.message || "Could not read that file."; }
+    } });
+    return [h("h3", {}, "Import student emails"), h("div", { class: "muted" }, "Choose the Excel file with each student's name and email address. You will see a preview before anything is saved. Only the email is changed; everything else in a student's record stays as it is."), file, err,
       h("div", { class: "row" }, h("button", { class: "o", onclick: close }, "Cancel"), h("div", { class: "grow" }), h("button", { onclick: () => file.click() }, "Choose file"))];
   });
 }
