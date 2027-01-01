@@ -8,6 +8,7 @@ import { S, ST } from "./core.js";
 import { h, $, toast, modal, confirmBox, leaveDialog, chips, check, dateRow, appBar, pill, navBar, modalOpen } from "./ui.js";
 import { studentPdf, classPdf, reportPdf } from "./pdf.js";
 import { DEFAULT_SIG } from "./sigdata.js";
+import { BACKUP_COLLECTIONS, BACKUP_CONFIG, plain, packBackup, gzipBlob } from "./backup.js";
 import { matchPeople, photoFromFile, studentMatches, regKey } from "./photos.js";
 import { SECTIONS, shown, show, progress, particularsPdf } from "./particulars.js";
 import { buildHistories, matchStudents, entriesFor, leftovers, keyOf as examKey, examPdf, EXAM_NAME, fmtMark } from "./exams.js";
@@ -1073,6 +1074,35 @@ function partView(v) {
         s.fields.filter((fd) => shown(fd, d)).map((fd) => { const t = show(fd, d[fd.k]); return h("div", { class: "pv" }, h("div", { class: "muted" }, fd.l), t ? h("div", { class: "v" }, t) : h("div", { class: "muted" }, "-")); })))));
 }
 
+// ---------- backup for the offline Windows app ----------
+async function exportBackup(from, note) {
+  const raw = {};
+  for (const n of BACKUP_COLLECTIONS) { note(`Reading ${n}...`); raw[n] = (await getDocs(collection(db, n))).docs.map((d) => ({ id: d.id, data: plain(d.data()) })); }
+  note("Reading attendance sheets...");
+  const sq = from ? query(collection(db, "sessions"), where("date", ">=", from)) : collection(db, "sessions");
+  raw.sessions = (await getDocs(sq)).docs.map((d) => ({ id: d.id, data: plain(d.data()) }));
+  for (const n of BACKUP_CONFIG) { const s = await getDoc(doc(db, "config", n)); raw[n] = s.exists() ? plain(s.data()) : null; }
+  note("Compressing...");
+  const blob = await gzipBlob(JSON.stringify(packBackup(raw, from)));
+  download(`jamia-backup_${C.todayStr()}${from ? "_from_" + from : ""}.json.gz`, blob);
+  return `${raw.students.length} students, ${raw.sessions.length} attendance sheets, ${(blob.size / 1048576).toFixed(1)} MB.`;
+}
+function backupDialog() {
+  modal((close) => {
+    const msg = h("div", { class: "muted" }), from = h("input", { type: "date", style: "max-width:200px" });
+    const go = async (f, btn) => {
+      btn.disabled = true; msg.className = "muted";
+      try { msg.textContent = "Saved: " + (await exportBackup(f, (t) => { msg.textContent = t; })); } catch (e) { msg.className = "err"; msg.textContent = friendly(e); }
+      btn.disabled = false;
+    };
+    const all = h("button", { onclick: () => go("", all) }, "Download everything"), part = h("button", { class: "o", onclick: () => { if (!from.value) { msg.className = "err"; msg.textContent = "Pick the start date first."; return; } go(from.value, part); } }, "Download only from this date");
+    return [h("h3", {}, "Backup for the offline app"),
+      h("div", { class: "muted" }, "Makes one compressed file (without photos) that the Windows app imports. Importing adds to what the app already holds, so after the first full backup you can download just the new months."),
+      h("div", { class: "b", style: { marginTop: "10px" } }, "Everything"), all,
+      h("div", { class: "b", style: { marginTop: "12px" } }, "Only attendance from"), from, part, msg, h("button", { class: "o", style: { marginTop: "10px" }, onclick: close }, "Close")];
+  });
+}
+
 // ---------- reports ----------
 const csvq = (s) => '"' + String(s).replace(/"/g, '""') + '"';
 function download(name, blob) {
@@ -1230,6 +1260,7 @@ function moreTab(v) {
     box("Security duty list", "Who is on Day / Night duty.", h("button", { class: "o", onclick: () => go("duty") }, "Open")),
     box("Jamia off-campus leave", "", h("button", { class: "o", onclick: () => go("leave") }, "Open"), h("button", { class: "o", onclick: () => go("leaveRules") }, "Leave rules")),
     box("Appearance", "Light, Dark, or follow this device. Saved on this device only.", h("div", { style: { display: "flex", justifyContent: "center", padding: "6px 0" } }, document.createElement("ec-theme-switch")), chips([["auto", "Automatic"], ["light", "Light"], ["dark", "Dark"]], themePref(), (t) => { setTheme(t); render(); })),
+    box("Offline app backup", "Download a backup file for the Windows app. The monthly backup is also e-mailed to you on the 1st.", h("button", { class: "o", onclick: backupDialog }, "Download backup")),
     box("Exam results", `Bring each student's exam results from the Jamia Exams Database: open that app, Settings, Backup, download the backup file, then import it here. ${Object.keys(S.examHist).length ? Object.keys(S.examHist).length + " students have exam results." : "Nothing imported yet."} Importing again after new exams updates the results. Housemaster only.`,
       h("button", { class: "o", onclick: examImportDialog }, "Import exams backup")),
     box("Photos and registration numbers", `Import the photo pack (a file made from the Milestone magazine and the graduation pictures). Students are matched by name and you check the preview before anything is saved. ${Object.keys(S.photos).length} photos saved so far. A single student's photo and number can also be added from Students, Edit.`,
